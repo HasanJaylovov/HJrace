@@ -52,6 +52,8 @@ import { useUnits } from "@/lib/settings/ui-prefs";
 import { formatGap, formatTemp } from "./hud-format";
 import { computeRelatives, fuelStrategy, useLapHistory } from "./mfd-data";
 import { useHudModeRef } from "./hud-mode";
+import { useLiveTelemetry } from "./hot-hud";
+import type { HotTelemetrySource } from "./hot-hud-writer";
 import { SkinButton, SkinPanel, useHudSkin } from "./styles/third-party-skin";
 import { mfdLook, MFD_BODY_H, MFD_W, type MfdLook } from "./mfd/look";
 import { useMfdText, type MfdText } from "./mfd/text";
@@ -157,10 +159,16 @@ export interface MultiPageMfdProps {
   radarSheet?: boolean;
   /** Told whether the Radar sheet is on screen (open, on it), so the layout's own radar can step aside meanwhile */
   onRadarShown?: (shown: boolean) => void;
+  /**
+   * The telemetry store, where the HUD runs the hot writer (hot-hud.tsx): the layer around this panel then renders
+   * only on a structural change, so the panel follows the car itself. Everything it shows moves, so it renders on
+   * every commit as it always did -- only its own subtree now, instead of the whole HUD's.
+   */
+  source?: HotTelemetrySource | null;
 }
 
 export const MultiPageMfd: React.FC<MultiPageMfdProps> = ({
-  telemetry: t,
+  telemetry,
   onChangeTuner,
   tracker,
   trackLengthM,
@@ -171,7 +179,9 @@ export const MultiPageMfd: React.FC<MultiPageMfdProps> = ({
   onChangePitStrategy,
   radarSheet = false,
   onRadarShown,
+  source,
 }) => {
+  const t = useLiveTelemetry(source, telemetry);
   const skin = useHudSkin();
   const look = mfdLook(skin !== null);
   const text = useMfdText();

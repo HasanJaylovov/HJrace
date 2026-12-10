@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { toPhysical } from "./to-physical";
 import { applyMaskedMetallicFinish, applyPaintFinish, blueWeight, SATIN_CARBON, SATIN_PAINT, tagPaintDetail } from "./paint-finish";
 import { isInteriorGlassMaterial, prepareCarSurfaceMaterial, registerFinishLobe } from "./car-surface";
+import { PROBE_ENV_GAIN_KEY } from "./probe-env-gain";
 
 /**
  * Shading clean-up for ported Sketchfab cars (`ported-car-model.ts`).
@@ -49,6 +50,31 @@ const BRUSHED_ANISOTROPY = 0.6;
 const TEXTURED_COLOR_FLOOR = 0.45;
 /** Subtle IBL pickup boost for closed-cockpit interior materials so shaded cabins stay legible */
 const INTERIOR_ENV_FLOOR = 1.35;
+
+/** userData flag on an AC port's cabin trim (cabin-albedo-floor.ts liftCabinTrim raises it to real black) */
+export const CABIN_TRIM_KEY = "lcCabinTrim";
+/** Cabin trim an AC port names without the cabin words above (the Scirocco's `Dashboard`, `fabric_008`) */
+const CABIN_TRIM = /dash|fabric|alcantara|suede|carpet/i;
+/** Cabin parts that are lit, see-through or a shadow, and keep their own darkness: displays, gauges, lamps, symbols */
+const NOT_TRIM = /lcd|screen|display|gauge|monitor|motec|led|light|lamp|glass|shadow|symbol|emissive|mirror|^null$|_null$/i;
+
+/**
+ * An AC port's cabin trim, by its name or KN5 material names (cabin-albedo-floor.ts): the ports only, whose textures
+ * were painted for AC's gamma-space lighting; a displays' or lamps' material never
+ */
+function isAcCabinTrim(mat: THREE.Material, name: string): boolean {
+  const kn5 = mat.userData?.kn5 as unknown;
+  if (!Array.isArray(kn5)) return false;
+  const std = mat as THREE.MeshStandardMaterial;
+  if (std.transparent || std.emissiveMap || (std.emissive && std.emissive.getHex() !== 0)) return false;
+  return isCabinTrimNamed([name, ...kn5.filter((s): s is string => typeof s === "string")]);
+}
+
+/** Whether a material's names (its own and its KN5 materials') make it cabin trim, not a display, lamp or shadow */
+export function isCabinTrimNamed(names: readonly string[]): boolean {
+  if (names.some((s) => NOT_TRIM.test(s))) return false;
+  return names.some((s) => CABIN.test(s) || CABIN_TRIM.test(s));
+}
 
 /** Whether a material is a cabin part, by its name or (an AC port's generic `part_003`) by its KN5 material names */
 function isCabinMaterial(mat: THREE.Material, name: string): boolean {
@@ -155,7 +181,11 @@ export function cleanPortedCarMaterial(mat: THREE.Material): THREE.Material {
       const ambBoost = ksAmb > 0.55 ? Math.min(2.0, 1 + (ksAmb - 0.5) * 2.0) : 1;
       const minEnv = Math.max(INTERIOR_ENV_FLOOR, ambBoost);
       if ((std.envMapIntensity ?? 1) < minEnv) std.envMapIntensity = minEnv;
+      // The reflection probe sets envMapIntensity on every car material: the lift reaches the cabin through its gain
+      std.userData[PROBE_ENV_GAIN_KEY] = Math.max(std.envMapIntensity, minEnv);
     }
+    // Cabin trim, which liftCabinTrim raises to real black once the model's meshes are known
+    if (!isPaint && isAcCabinTrim(mat, name)) std.userData[CABIN_TRIM_KEY] = true;
     mat.needsUpdate = true;
     upgraded.set(mat, mat);
     prepareCarSurfaceMaterial(mat);
@@ -253,7 +283,10 @@ export function cleanPortedCarMaterial(mat: THREE.Material): THREE.Material {
       if (peak > 0.01 && peak < TEXTURED_COLOR_FLOOR) oStd.color.multiplyScalar(TEXTURED_COLOR_FLOOR / peak);
     }
     if ((oStd.envMapIntensity ?? 1) < INTERIOR_ENV_FLOOR) oStd.envMapIntensity = INTERIOR_ENV_FLOOR;
+    oStd.userData[PROBE_ENV_GAIN_KEY] = oStd.envMapIntensity;
   }
+  // An AC port's cabin trim (an older port names it `part_009`), which liftCabinTrim raises to real black
+  if (!out.userData.lcPaint && isAcCabinTrim(mat, name)) out.userData[CABIN_TRIM_KEY] = true;
   // An AC port's car paint (KN5 shader EXT_CARPAINT) that the name rules above did not take for paint still gets
   // the flake (its own values stay)
   if (!out.userData.lcPaint && isKn5CarPaint(mat)) tagPaintDetail(out, SATIN_PAINT);

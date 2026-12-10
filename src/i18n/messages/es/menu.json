@@ -134,8 +134,14 @@
     "chaparralMore": "Modelo 3D por {model}, LoD por {lods}, skins por {skins}, física por {physics}, configuración por {config}, sonido por {sound}",
     "f12007Work": "Modelos, libreas, sonido y física de los once autos de Fórmula 1 de 2007 por <a>{author}</a>",
     "m6Work": "Modelo, libreas, sonido y física del {car} por {author}",
+    "orecaMore": "Modelo 3D base por {model}, piezas 3D por {parts}, rediseño por {rework}, aerodinámica y datos por {data}, datos de neumáticos por {tyres}",
+    "engineDataBy": "Datos de motor, potencia y electrónica por {name}",
+    "reworkWork": "Modelo reelaborado, libreas, sonido y física del {car} por {author}",
     "madeWith": "Hecho con {name}",
     "dashBy": "Pantalla del salpicadero de {name}",
+    "gearboxBy": "Caja de cambios de moto de {name}",
+    "workSoundDataAnimations": "{car} por {author}, sonido y datos de física por {by1} y {by2}, animaciones por {animations}",
+    "workDataSoundLiveries": "El {car} por {author}, sus datos de física por {data}, su sonido por {sound} y sus libreas por {liveries}",
     "lianaWork": "Física de «<t>{title}</t>» (<s>{site}</s>) por <a>{author}</a>",
     "sceneryTitle": "Escenario de pista (RISE Motordrome)",
     "sceneryNote": "Simplificado, con texturas recodificadas, colocado en los puntos de árboles, arbustos y helicóptero del circuito. Las gradas y demás elementos son del propio proyecto.",
@@ -1321,7 +1327,10 @@
     "folderNote": "Los paquetes de la carpeta de mods que está junto al juego también aparecen aquí. Para quitar uno, borra su carpeta.",
     "launcherFolderNote": "Los paquetes de tu carpeta de mods también aparecen aquí. Pon ahí la carpeta de un paquete para añadirlo y bórrala para quitarlo.",
     "openFolder": "Abrir carpeta",
-    "openFailed": "No se pudo abrir la carpeta:"
+    "openFailed": "No se pudo abrir la carpeta:",
+    "test": "Probar",
+    "testNamed": "Probar {name}",
+    "testCommand": "Para probar un paquete de esta carpeta, ejecuta <code>{command}</code> en el repositorio."
   },
   "modConvert": {
     "title": "Convertir desde otro juego",
@@ -1418,7 +1427,12 @@
     "errorGone": "Esa carpeta ya no está en la carpeta de importación.",
     "errorNoItem": "Ese circuito o auto ya no está ahí: actualiza la lista.",
     "errorScanning": "El launcher todavía está revisando su contenido: inténtalo de nuevo en un momento.",
-    "noSession": "La conversión solo funciona en la ventana del juego que abrió el launcher. Abre el juego desde el launcher: inícialo de nuevo o usa la dirección que mostró al iniciarse."
+    "noSession": "La conversión solo funciona en la ventana del juego que abrió el launcher. Abre el juego desde el launcher: inícialo de nuevo o usa la dirección que mostró al iniciarse.",
+    "testing": "Probando {name}…",
+    "testingHint": "Se conducen sus coches y la IA da vueltas a sus circuitos, igual que se comprueban los del juego: alrededor de un minuto cada uno.",
+    "tested": "{name} supera las comprobaciones.",
+    "testFailed": "{name} no supera las comprobaciones:",
+    "testFound": "Lo que encontró la prueba:"
   },
   "browserAdvice": {
     "softwareTitle": "El juego se dibuja en la CPU",
@@ -1437,6 +1451,8 @@
     "gotIt": "Entendido"
   },
   "showroom": {
+    "openPanels": "Abrir puertas",
+    "closePanels": "Cerrar puertas",
     "back": "Atrás",
     "done": "Listo",
     "actions": "Acciones del showroom",

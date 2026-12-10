@@ -44,6 +44,8 @@ export type KeyAction =
   | "headlightFlash"
   | "pitLimiter"
   | "tearOff"
+  | "extraA"
+  | "extraB"
   | "driveMode"
   | "mpsPresetCycle"
   | "mpsPreset1"
@@ -79,6 +81,8 @@ export type PadAction =
   | "headlightFlash"
   | "pitLimiter"
   | "tearOff"
+  | "extraA"
+  | "extraB"
   | "driveMode"
   | "mpsPresetCycle"
   | "mpsPreset1"
@@ -129,6 +133,9 @@ export const KEY_ACTIONS: readonly { id: KeyAction; label: string }[] = [
   { id: "headlightFlash", get label() { return t("game.keyActions.headlightFlash"); } },
   { id: "pitLimiter", get label() { return t("game.keyActions.pitLimiter"); } },
   { id: "tearOff", get label() { return t("game.keyActions.tearOff"); } },
+  // The car's own extras (extra-switches.ts): the LC-GT3's doors and bonnet, another car's lamps
+  { id: "extraA", get label() { return t("game.keyActions.extraA"); } },
+  { id: "extraB", get label() { return t("game.keyActions.extraB"); } },
   { id: "driveMode", get label() { return t("game.keyActions.driveMode"); } },
   { id: "mpsPresetCycle", get label() { return t("game.keyActions.mpsPresetCycle"); } },
   { id: "mpsPreset1", get label() { return t("game.keyActions.mpsPreset1"); } },
@@ -167,6 +174,8 @@ export const PAD_ACTIONS: readonly { id: PadAction; label: string }[] = [
   { id: "headlightFlash", get label() { return t("game.padActions.headlightFlash"); } },
   { id: "pitLimiter", get label() { return t("game.padActions.pitLimiter"); } },
   { id: "tearOff", get label() { return t("game.padActions.tearOff"); } },
+  { id: "extraA", get label() { return t("game.padActions.extraA"); } },
+  { id: "extraB", get label() { return t("game.padActions.extraB"); } },
   // A hybrid's or an electric car's modes (its own, as its maker named them), in turn
   { id: "driveMode", get label() { return t("game.padActions.driveMode"); } },
   { id: "mpsPresetCycle", get label() { return t("game.padActions.mpsPresetCycle"); } },
@@ -223,6 +232,9 @@ export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   pitLimiter: ["Backslash"],
   // A visor tear-off (open cars, from the driver's eye): the dot, free while driving
   tearOff: ["Period"],
+  // The car's extra switches (a door, the bonnet, lamps): every letter has a job, so the number row's first two
+  extraA: ["Digit1"],
+  extraB: ["Digit2"],
   // A hybrid's or an electric car's next mode: every letter has a job, so the key beside L
   driveMode: ["Semicolon"],
   // Unbound by default: ready for custom hotkeys, button boxes or rotary MPS switches
@@ -271,6 +283,8 @@ export const BUMPER_SHIFT_BUTTONS: PadButtonBindings = {
   headlightFlash: null,
   pitLimiter: null,
   tearOff: null,
+  extraA: null,
+  extraB: null,
   driveMode: null,
   mpsPresetCycle: null,
   mpsPreset1: null,
@@ -313,6 +327,8 @@ export const GT_STYLE_BUTTONS: PadButtonBindings = {
   headlightFlash: null,
   pitLimiter: null,
   tearOff: null,
+  extraA: null,
+  extraB: null,
   driveMode: null,
   mpsPresetCycle: null,
   mpsPreset1: null,
@@ -565,6 +581,8 @@ export const PAD_LAYOUTS: Record<PadLayout, { label: string; pedals: PadPedalSet
       headlightFlash: null,
       pitLimiter: null,
       tearOff: null,
+      extraA: null,
+      extraB: null,
       driveMode: null,
       mpsPresetCycle: null,
       mpsPreset1: null,
@@ -606,6 +624,8 @@ export const PAD_LAYOUTS: Record<PadLayout, { label: string; pedals: PadPedalSet
       headlightFlash: null,
       pitLimiter: null,
       tearOff: null,
+      extraA: null,
+      extraB: null,
       driveMode: null,
       mpsPresetCycle: null,
       mpsPreset1: null,
@@ -646,6 +666,8 @@ export const PAD_LAYOUTS: Record<PadLayout, { label: string; pedals: PadPedalSet
       headlightFlash: null,
       pitLimiter: null,
       tearOff: null,
+      extraA: null,
+      extraB: null,
       driveMode: null,
       mpsPresetCycle: null,
       mpsPreset1: null,

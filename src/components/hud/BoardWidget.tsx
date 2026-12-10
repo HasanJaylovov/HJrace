@@ -23,22 +23,10 @@ import { PositionBadge } from "@/components/ui/badges/PositionBadge";
 import { InputIcon } from "@/components/board/InputIcon";
 import { LapFlagIcons } from "@/components/board/LapFlagIcons";
 import { HUD_GLASS, HUD_LBL, formatLapTime } from "./hud-format";
-import { CHROME_PX, NEAR, ROW_PX, TOP, towerLines } from "./board-data";
+import { BOARD_LAP_EVENT, CHROME_PX, NEAR, ROW_PX, signalBoardLap, TOP, towerLines, type BoardLapDetail } from "./board-data";
 import { SkinButton, skinCss, SkinPanel, skinRootClass, SkinTag, useHudSkin } from "./styles/third-party-skin";
 
-export { towerLines };
-
-/**
- * A lap ended (`lap`), or its upload came back with the lap's new place (`result`): the game sends these on `window`,
- * and an open-at-lap-end board opens on them
- */
-export const BOARD_LAP_EVENT = "lc:board-lap";
-export type BoardLapDetail = { kind: "lap" } | { kind: "result"; rank: number; total: number | null; realism?: SimRealism };
-
-/** Sends a lap's end, or its upload's answer, to the lap board */
-export function signalBoardLap(detail: BoardLapDetail): void {
-  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent<BoardLapDetail>(BOARD_LAP_EVENT, { detail }));
-}
+export { BOARD_LAP_EVENT, signalBoardLap, towerLines, type BoardLapDetail };
 
 /** How long a lap's end keeps the board open (ms) */
 const LAP_END_OPEN_MS = 10_000;

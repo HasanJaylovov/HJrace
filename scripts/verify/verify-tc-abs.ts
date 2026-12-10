@@ -26,17 +26,29 @@ import { F12026CarSim, TC_BLEND_MS, ABS_MIN_SPEED_MS } from "../../src/lib/sim/f
 import { createLc26Sim } from "../../src/lib/sim/f12026-car/Lc26Sim";
 import { createLc25Sim } from "../../src/lib/sim/f12025-car/Lc25Sim";
 import { createAmgGt3Sim } from "../../src/lib/sim/gt3/AmgGt3Sim";
+import { createLcGt3Sim } from "../../src/lib/sim/gt3/LcGt3Sim";
 import { createSuzukiLianaSim } from "../../src/lib/sim/road/SuzukiLianaSim";
 import { createMtr496rSim } from "../../src/lib/sim/proto/Mtr496rSim";
 import { createZondaC12rSim } from "../../src/lib/sim/proto/ZondaC12rSim";
+import { createLigierJsp4Sim } from "../../src/lib/sim/proto/LigierJsp4Sim";
+import { createAudiR8HitSim } from "../../src/lib/sim/proto/AudiR8HitSim";
+import { createOreca07Sim } from "../../src/lib/sim/proto/Oreca07Sim";
+import { createVanwall680Sim } from "../../src/lib/sim/proto/Vanwall680Sim";
 import { createLcLmdhSim } from "../../src/lib/sim/proto/LcLmdhSim";
 import { createNissanR33Sim } from "../../src/lib/sim/classic/NissanR33Sim";
 import { createNissanR32Sim } from "../../src/lib/sim/classic/NissanR32Sim";
 import { createBmwM1ProcarSim } from "../../src/lib/sim/classic/BmwM1ProcarSim";
 import { createChaparral2d67Sim, createChaparral2dSim } from "../../src/lib/sim/classic/Chaparral2dSim";
 import { createPorsche934RsrSim } from "../../src/lib/sim/classic/Porsche934RsrSim";
+import { createCopaMontanaSim } from "../../src/lib/sim/stock/CopaMontanaSim";
 import { createF12007Sim } from "../../src/lib/sim/f1-2007/F12007Sim";
+import { createCat04Sim } from "../../src/lib/sim/fs/Cat04Sim";
 import { createBmwM6Gt3Sim } from "../../src/lib/sim/gt3/BmwM6Gt3Sim";
+import { createMx5Gt4Sim } from "../../src/lib/sim/gt3/Mx5Gt4Sim";
+import { createAstonVantageGteSim } from "../../src/lib/sim/gt3/AstonVantageGteSim";
+import { createPorsche911RsrSim } from "../../src/lib/sim/gt3/Porsche911RsrSim";
+import { createFerrari488GteSim } from "../../src/lib/sim/gt3/Ferrari488GteSim";
+import { createNissanGtrGt1Sim } from "../../src/lib/sim/gt3/NissanGtrGt1Sim";
 import { createKa100KartSim } from "../../src/lib/sim/kart/Ka100Sim";
 import { createVwSciroccoSim } from "../../src/lib/sim/road/VwSciroccoSim";
 
@@ -55,9 +67,14 @@ const MAKERS: Record<VehicleModelId, (t: BuiltTrackData) => F12026CarSim> = {
   lc25: (t) => createLc25Sim(t),
   "f12026-car": (t) => new F12026CarSim(t),
   "amg-gt3": (t) => createAmgGt3Sim(t),
+  "lc-gt3": (t) => createLcGt3Sim(t),
   liana: (t) => createSuzukiLianaSim(t),
   "mtr-496r": (t) => createMtr496rSim(t),
   "zonda-c12r": (t) => createZondaC12rSim(t),
+  "ligier-jsp4": (t) => createLigierJsp4Sim(t),
+  "audi-r8-hit": (t) => createAudiR8HitSim(t),
+  "oreca-07": (t) => createOreca07Sim(t),
+  "vanwall-680": (t) => createVanwall680Sim(t),
   "lc-lmdh": (t) => createLcLmdhSim(t),
   "nissan-r33-jgtc": (t) => createNissanR33Sim(t),
   "nissan-r32-jtcc": (t) => createNissanR32Sim(t),
@@ -66,8 +83,15 @@ const MAKERS: Record<VehicleModelId, (t: BuiltTrackData) => F12026CarSim> = {
   "chaparral-2d": (t) => createChaparral2dSim(t),
   "chaparral-2d-67": (t) => createChaparral2d67Sim(t),
   "porsche-934-rsr": (t) => createPorsche934RsrSim(t),
+  "copa-montana": (t) => createCopaMontanaSim(t),
   "f1-2007": (t) => createF12007Sim(t),
+  cat04: (t) => createCat04Sim(t),
   "bmw-m6-gt3": (t) => createBmwM6Gt3Sim(t),
+  "mx5-gt4": (t) => createMx5Gt4Sim(t),
+  "aston-vantage-gte": (t) => createAstonVantageGteSim(t),
+  "porsche-911-rsr": (t) => createPorsche911RsrSim(t),
+  "ferrari-488-gte": (t) => createFerrari488GteSim(t),
+  "nissan-gtr-gt1": (t) => createNissanGtrGt1Sim(t),
   ka100: (t) => createKa100KartSim(t),
 };
 const MODELS = Object.keys(MAKERS) as VehicleModelId[];
@@ -153,9 +177,16 @@ const BASELINE: Record<VehicleModelId, { t100: number }> = {
   // Non-factory driver-aid TC (pro.tcLevel === 0): carries a realistic ~10 % launch trade-off vs unassisted launch
   "f12026-car": { t100: 2.875 },
   "amg-gt3": { t100: 3.7583333333333226 },
+  // Recorded on the LC-GT3's own engine and gearing, its own GT3 setup limits, its 30 kg starting load and its
+  // 1.70/1.69 m tracks (the entry it was added with was the AMG's, copied)
+  "lc-gt3": { t100: 3.899999999999989 },
   liana: { t100: 11.866666666666633 },
   "mtr-496r": { t100: 3.52499999999999 },
   "zonda-c12r": { t100: 3.1833333333333247 },
+  "ligier-jsp4": { t100: 3.7583333333333226 },
+  "audi-r8-hit": { t100: 3.11 },
+  "oreca-07": { t100: 3.32 },
+  "vanwall-680": { t100: 2.9833333333333254 },
   "lc-lmdh": { t100: 3.1749999999999914 },
   "nissan-r33-jgtc": { t100: 3.5666666666666567 },
   "nissan-r32-jtcc": { t100: 5.116666666666711 },
@@ -164,10 +195,17 @@ const BASELINE: Record<VehicleModelId, { t100: number }> = {
   "chaparral-2d": { t100: 4.733333333333358 },
   "chaparral-2d-67": { t100: NaN },
   "porsche-934-rsr": { t100: 5.083333333333376 },
+  "copa-montana": { t100: NaN },
   "f1-2007": { t100: 2.774999999999993 },
   "bmw-m6-gt3": { t100: 3.4999999999999902 },
+  "mx5-gt4": { t100: 4.516666666666681 },
+  "aston-vantage-gte": { t100: 4.074999999999992 },
+  "porsche-911-rsr": { t100: 4.250000000000001 },
+  "ferrari-488-gte": { t100: 3.033333333333325 },
+  "nissan-gtr-gt1": { t100: 3.883333333333322 },
   // The kart tops out at 99 km/h: no 0–100
   ka100: { t100: NaN },
+  cat04: { t100: NaN },
 };
 
 console.log("== TC from 15 km/h, floored on full lock (the car's TC dial)");

@@ -20,6 +20,7 @@ import type {
 } from "@/types/f1";
 import type { MultiplayerPanelProps } from "./hud/MultiplayerPanel";
 import type { ReportProps } from "./hud/ReportDriverDialog";
+import type { ResultsExporter } from "./hud/ResultsExportDialog";
 import type { HudSettings } from "@/lib/settings/player-settings";
 import type { DisplayPanelProps } from "./hud/PauseMenu";
 import type { SettingsEnv } from "./settings/env";
@@ -63,6 +64,9 @@ import { LapSummary } from "./hud/LapSummary";
 import { FpsCounter } from "./hud/FpsCounter";
 import { RaceResults } from "./hud/RaceResults";
 import { RaceControlBanner } from "./hud/RaceControlBanner";
+import { RaceFlagBanner } from "./hud/RaceFlagBanner";
+import { directorFlagBanner } from "@/lib/net/steward/race-flags";
+import { WatchHud, type WatchHudProps } from "./hud/WatchHud";
 import { FinalLapNotice } from "./hud/FinalLapNotice";
 import { PitStopOverlay } from "./hud/PitStopOverlay";
 import { TyreCallChip } from "./hud/TyreCallChip";
@@ -130,6 +134,8 @@ import { PreRaceShow } from "./hud/pre-race/PreRaceShow";
 import { RaceBroadcast } from "./hud/RaceBroadcast";
 import type { RaceRecord } from "@/lib/sim/race-history";
 import { uiViewportWidth } from "@/lib/display/ui-frame";
+import { HotHudProvider, LIVE_KEYS, LiveSlot, useHotHud, type HotKeys } from "./hud/hot-hud";
+import { createHudStructGate, hotHudLayout } from "./hud/hud-struct";
 
 /** A full-screen HUD style and what the shared layer around it does for it */
 interface HudStyleDef extends HudStyleOptions {
@@ -261,8 +267,8 @@ interface F1TelemetryHudProps extends MultiplayerPanelProps {
   onToggleMouseSteer?: () => void;
   onResetCar: (flyingStart: boolean) => void;
   onSelectTurn: (turnNumber: number) => void;
-  onHostP2PRoom?: (customCode?: string) => string;
-  onJoinP2PRoom?: (roomCode: string) => void;
+  onHostP2PRoom?: (options?: { code?: string; password?: string }) => string;
+  onJoinP2PRoom?: (roomCode: string, password?: string) => void;
   onCreateManualOffer?: () => Promise<string>;
   onAcceptManualOffer?: (offerToken: string) => Promise<string>;
   onAcceptManualAnswer?: (answerToken: string) => Promise<boolean>;
@@ -318,6 +324,8 @@ interface F1TelemetryHudProps extends MultiplayerPanelProps {
     nextRace?: NextRaceProps;
     /** An online race: report another driver */
     report?: ReportProps;
+    /** An online race: its results as a file for a league (results-export.ts) */
+    exportResults?: ResultsExporter;
     /** The support card on the results (support-card.ts) */
     support?: SupportCardOffer | null;
   };
@@ -325,6 +333,8 @@ interface F1TelemetryHudProps extends MultiplayerPanelProps {
   preRaceShow?: { ui: PreRaceShowUi; timeS: () => number; onNext: () => void; onSkip: () => void; onStart: () => void };
   /** Instant replay in progress: only the transport bar shows */
   replay?: React.ComponentProps<typeof ReplayBar> | null;
+  /** Watching a room's race or lobby with no car of its own: the spectator's HUD in place of the driver's */
+  watch?: WatchHudProps | null;
   /** The followed car in the replay, for the replay HUD (shown while the replay bar's HUD switch is on) */
   replayView?: ReplayCarView | null;
   /** On-screen pedals and steering (touch screens) */
@@ -461,13 +471,37 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   );
   const launchHintText = launchHintProp ?? words.launchDefault;
 
+  const hud = props.hud;
+  const preset = hud?.preset ?? DEFAULT_HUD_PRESET;
+  const touch = Boolean(props.touchControls);
+  // The Phone HUD on a phone-sized screen, and for the game's own presets wherever the touch pads are up; a third-party
+  // layout keeps its look on a tablet and steps out of the pads' way itself (`touch`)
+  const phone = showsPhoneHud(preset, { phone: usePhoneLayout(), touchControls: touch });
+  /**
+   * The layouts the hot writer draws (hot-hud.tsx): their numbers are written straight into their leaves at the
+   * telemetry's rate, so this layer renders only when something it actually lays out moves (hud-struct.ts) and the
+   * panels that still want React watch their own readings below. Every other layout reads the telemetry as it always
+   * did, and renders with it.
+   */
+  const hotHud = hotHudLayout(preset, phone) && Boolean(telemetrySource);
+
   const fallbackTelemetry = useCallback(() => props.telemetry, [props.telemetry]);
+  const liveSnapshot = telemetrySource?.getSnapshot ?? fallbackTelemetry;
+  const gate = useRef<{ from: () => CarTelemetry; read: () => CarTelemetry } | null>(null);
+  if (gate.current === null || gate.current.from !== liveSnapshot) gate.current = { from: liveSnapshot, read: createHudStructGate(liveSnapshot) };
   const liveTelemetry = useSyncExternalStore(
     telemetrySource?.subscribe ?? noTelemetrySubscribe,
-    telemetrySource?.getSnapshot ?? fallbackTelemetry,
+    hotHud ? gate.current.read : liveSnapshot,
     fallbackTelemetry
   );
   const telemetry = telemetrySource ? liveTelemetry : props.telemetry;
+  /** The store the panels that still render watch for themselves; null for a layout this layer renders for */
+  const liveSource = hotHud ? telemetrySource : null;
+  const live = (keys: HotKeys, render: (t: CarTelemetry) => React.ReactNode) => (
+    <LiveSlot source={liveSource} fallback={telemetry} keys={keys}>
+      {render}
+    </LiveSlot>
+  );
   /**
    * "Calibrate pedals" only while a wheel is what drives: the setting can say Wheel while the car is driven on a pad or
    * the keyboard (the input in use is picked live), and before the car first moves only when a wheel is plugged in
@@ -484,17 +518,14 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
     if (paused) setInviteUsed(true);
   }, [paused]);
   const { mode: inputMode, family: padFamily } = useInputMode();
-  const { tracker: lapTracker, deltaS } = useLapDeltaTracker(telemetry, track.totalLengthM);
+  const { tracker: lapTracker, deltaS: renderedDeltaS } = useLapDeltaTracker(telemetry, track.totalLengthM);
+  // The writer keeps the delta and the lap's verdict moving between renders; without one they come from the render
+  const hotLayer = useHotHud(telemetrySource, hotHud, lapTracker, telemetry);
+  const deltaS = hotLayer ? hotLayer.ctx.deltaS : renderedDeltaS;
   const race = telemetry.race;
   const f12026 = telemetry.f12026;
   const aeroNoticeNow = useAeroNotice(telemetry);
   const hudMap = useMemo(() => buildHudMap(track), [track]);
-  const hud = props.hud;
-  const preset = hud?.preset ?? DEFAULT_HUD_PRESET;
-  const touch = Boolean(props.touchControls);
-  // The Phone HUD on a phone-sized screen, and for the game's own presets wherever the touch pads are up; a third-party
-  // layout keeps its look on a tablet and steps out of the pads' way itself (`touch`)
-  const phone = showsPhoneHud(preset, { phone: usePhoneLayout(), touchControls: touch });
   // While the phone HUD is up the notices lose their blur too (HUD_GLASS), some of which render outside this tree
   useEffect(() => {
     if (!phone) return;
@@ -504,7 +535,8 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   }, [phone]);
   // The lap board is for large screens only: not mounted below 1280 × 720
   const largeScreen = useLargeScreen();
-  const lapInvalid = useLapInvalid(telemetry);
+  const renderedLapInvalid = useLapInvalid(telemetry);
+  const lapInvalid = hotLayer ? hotLayer.ctx.lapInvalid : renderedLapInvalid;
   // The mouse-steer key as bound, named as printed on this keyboard
   useKeyLayout();
   const mouseSteerKey = keyLabel(props.displayPanel?.settings.keys.mouseSteer[0] ?? "KeyV");
@@ -515,8 +547,6 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         : tx(mousePedalsEnabled ? "telemetryHud.mouseDriving" : "telemetryHud.mouseSteering", { key: mouseSteerKey }),
     [tx, mouseSteerKey, mousePedalsEnabled, mousePedalsWaiting]
   );
-  // The mouse pedals' gauge: throttle up from the middle, brake down, as the mouse moves
-  const mousePedal = mousePedalsEnabled ? telemetry.throttle - telemetry.brake : 0;
   // Under the virtual mirror's strip (its rect is shared with the renderer), with a little air
   // The renderer draws the mirror into this rect; the HUD frames it and starts the top-centre column under it
   const mirrorRect = props.virtualMirror && !phone && typeof window !== "undefined" ? virtualMirrorRect(uiViewportWidth(), window.innerHeight) : null;
@@ -630,10 +660,11 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   const showDelta = Boolean(hud?.deltaBar && !phone && !lightsPhase);
   const showRadar = hud?.radar !== false && !lightsPhase;
   // Split gaps (AI races, multiplayer) and weather sit under the top corner groups, not in the middle of the screen
+  // The gaps to the cars either side move with the race: the strip watches the car itself
   const splitsNode =
-    hud?.splitGaps !== false && !isThirdParty && !phone && !lightsPhase && !style?.ownSplits && race?.phase === "racing" ? (
-      <SplitGaps splits={race.splits} variant="panel" />
-    ) : null;
+    hud?.splitGaps !== false && !isThirdParty && !phone && !lightsPhase && !style?.ownSplits && race?.phase === "racing"
+      ? live(LIVE_KEYS, (t) => <SplitGaps splits={t.race?.splits} variant="panel" />)
+      : null;
   // The split gaps, and the car's damage once something is broken (a race's, or practice's with Practice damage on)
   const damage = race?.damage ?? telemetry.practiceDamage;
   // Drawn and named for the car's body: an open-wheeler's wings, a closed car's aero and bodywork
@@ -700,7 +731,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   const channelsNode =
     f12026 && showChannels ? (
       <div className="hidden sm:block">
-        <F12026ChannelsPanel channels={f12026} aero={aeroReadout(telemetry)} aids={aidsActive(telemetry)} />
+        {live(LIVE_KEYS, (t) => (t.f12026 ? <F12026ChannelsPanel channels={t.f12026} aero={aeroReadout(t)} aids={aidsActive(t)} /> : null))}
       </div>
     ) : null;
   const showKeyHints = !phone && !style?.ownsBottomLeft;
@@ -760,6 +791,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
     <div data-hud-avoid>
       <MultiPageMfd
         telemetry={telemetry}
+        source={liveSource}
         onChangeTuner={props.onChangeLiveTuner}
         tracker={lapTracker}
         trackLengthM={track.totalLengthM}
@@ -775,7 +807,8 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   );
 
   // Inert as well as invisible, except under the layout editor, which shows it
-  const hidden = hudMode === "hidden" && !editMode;
+  // (watching, the spectator's HUD takes the driver's place)
+  const hidden = (hudMode === "hidden" && !editMode) || Boolean(props.watch);
   // The off-track edge glow is drawn into the frame (the last render pass), not as a page layer over the canvas; it
   // hides with the HUD and during the start lights
   const offTrackGlow = telemetry.offTrack && !lightsPhase && !hidden;
@@ -798,12 +831,13 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
     <HudModeContext.Provider value={hudMode}>
     <HudSkinProvider skin={thirdPartySkin}>
     <HudRunProvider t={telemetry} sessionSeq={props.sessionSeq}>
+    <HotHudProvider value={hotLayer}>
     {/* The corner groups keep clear of a notch and the home indicator, and past 2.4:1 (a 32:9 screen) they keep to
         a centred frame instead of the far edges. What belongs to the whole window is fixed to it instead. */}
     <div
       ref={hudRootRef}
       data-hud-root=""
-      inert={hudMode === "hidden"}
+      inert={hudMode === "hidden" || Boolean(props.watch)}
       dir="ltr"
       className={`lc-safe-frame pointer-events-none fixed z-20 mx-auto max-w-[calc(100vh*2.4)] supports-[height:100dvh]:max-w-[calc(100dvh*2.4)] select-none p-3 sm:p-4 ${hidden ? "invisible" : ""} ${skinRootClass(thirdPartySkin) ?? ""}`}
     >
@@ -813,14 +847,16 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
           className="absolute top-[58%] left-1/2 -translate-x-1/2 -translate-y-1/2"
           style={anchor(undefined, "center")}
         >
-          <ProximityRadar
-            forceVisible={editMode}
-            blips={
-              editMode && (!telemetry.radar || telemetry.radar.length === 0)
-                ? [{ x: 2.2, z: -1.2, yaw: 0, color: "#ef4444" }]
-                : telemetry.radar
-            }
-          />
+          {/* Nothing is drawn until a car comes within 25 m: with none near, the blips cost no render */}
+          {live(
+            (t) => (t.radar && t.radar.length > 0 ? null : [0]),
+            (t) => (
+              <ProximityRadar
+                forceVisible={editMode}
+                blips={editMode && (!t.radar || t.radar.length === 0) ? [{ x: 2.2, z: -1.2, yaw: 0, color: "#ef4444" }] : t.radar}
+              />
+            ),
+          )}
         </div>
       ) : null}
       {/* A full-screen style (every layout: the game's own and the third-party ones): one layer. The run's laps, fuel
@@ -870,13 +906,17 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
           context); kept mounted through a pause so it loses nothing, shown on the live HUD only. Not on a phone's
           screen or under the touch controls, where its corner is the controls' */}
       {race && !race.multiplayer && hud?.raceEventCards !== false && hudMode !== "results" && !phone && !touch ? (
-        <RaceBroadcast
-          race={race}
-          context={props.preRaceShow?.ui.context ?? null}
-          shown={hudMode === "live" && !hudHidden && !lightsPhase}
-          scale={scale}
-          layout={preset}
-        />
+        live(LIVE_KEYS, (t) =>
+          t.race ? (
+            <RaceBroadcast
+              race={t.race}
+              context={props.preRaceShow?.ui.context ?? null}
+              shown={hudMode === "live" && !hudHidden && !lightsPhase}
+              scale={scale}
+              layout={preset}
+            />
+          ) : null,
+        )
       ) : null}
 
       {/* A frame round the virtual mirror, so its sky never reads as the real one (the renderer places it in window pixels) */}
@@ -908,12 +948,11 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
       <div className={`flex flex-col items-center ${phone ? "gap-1" : "gap-2"}`} style={anchor(scale, "top center")}>
         {/* The touch controls carry their own pause button */}
         {style && !touch ? menuButton : null}
-        <StartLights
-          race={race}
-          speedKmh={telemetry.speedKmh}
-          reactionMs={telemetry.startReactionMs}
-          ownLightsS={gtRing ? WAIT_TICKS : undefined}
-        />
+        {/* The gantry counts down and a rolling start shows the pace speed: live while either runs, idle otherwise */}
+        {live(
+          (t) => (t.race && (t.race.phase === "lights" || t.race.rollingFormation) ? null : [Boolean(t.race), t.race?.phase, t.startReactionMs]),
+          (t) => <StartLights race={t.race} speedKmh={t.speedKmh} reactionMs={t.startReactionMs} ownLightsS={gtRing ? WAIT_TICKS : undefined} />,
+        )}
         {/* GT-Like's countdown ring in the gantry's place, the grid and launch notices under it */}
         {gtRing ? <GtCountdown t={telemetry} beeps={gtLike.countdownBeeps} /> : null}
         {props.gridRulesBanner ?? null}
@@ -928,22 +967,37 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         {/* The race's last lap, called as the leader starts it (mounted through the lights, which arm it) */}
         {race ? <FinalLapNotice race={race} /> : null}
         {!lightsPhase && !ownCalls ? (
-          <RaceControlBanner
-            status={telemetry.trackLimits}
-            offTrack={telemetry.offTrack}
-            race={Boolean(race)}
-            yellow={Boolean(race?.yellow || race?.vsc)}
-            yellowGiveBack={race?.giveBack}
-          />
+          live(
+            // An excursion under judgement, or a place owed back, counts down; the strike card itself does not
+            (t) =>
+              t.trackLimits?.pending || t.race?.giveBack
+                ? null
+                : [t.offTrack, Boolean(t.race), Boolean(t.race?.yellow || t.race?.vsc), t.trackLimits?.warnings, t.trackLimits?.strikesPerPenalty, t.trackLimits?.penaltyS],
+            (t) => (
+              <RaceControlBanner
+                status={t.trackLimits}
+                offTrack={t.offTrack}
+                race={Boolean(t.race)}
+                yellow={Boolean(t.race?.yellow || t.race?.vsc)}
+                yellowGiveBack={t.race?.giveBack}
+              />
+            ),
+          )
         ) : null}
-        {!lightsPhase && telemetry.pit && !ownPitStop ? <PitStopOverlay telemetry={telemetry} limiterKey={props.keyNames?.pitLimiter} /> : null}
+        {/* A room's race director's flag over the race, and a drive-through or stop-go to serve (its speed moves) */}
+        {!lightsPhase && race ? live(LIVE_KEYS, (t) => (t.race ? <RaceFlagBanner race={t.race} speedKmh={t.speedKmh} /> : null)) : null}
+        {!lightsPhase && telemetry.pit && !ownPitStop
+          ? live(LIVE_KEYS, (t) => (t.pit ? <PitStopOverlay telemetry={t} limiterKey={props.keyNames?.pitLimiter} /> : null))
+          : null}
         {/* The player's tyre call when the road asks for another tyre (playtest 4 Dec 2026, #5) */}
-        {!lightsPhase ? <TyreCallChip telemetry={telemetry} compound={tireCompound} waterMm={props.weather?.waterMm} compounds={props.tyreCompounds} /> : null}
+        {!lightsPhase
+          ? live(LIVE_KEYS, (t) => <TyreCallChip telemetry={t} compound={tireCompound} waterMm={props.weather?.waterMm} compounds={props.tyreCompounds} />)
+          : null}
         {props.careerChip ?? null}
         {!lightsPhase && race && !ownCalls ? (
           <RaceIncidentFeed
             messages={race.raceControl}
-            yellow={race.yellow}
+            yellow={race.yellow && !directorFlagBanner(race.raceFlag)}
             doubleYellow={race.doubleYellow}
             blueFlag={race.blueFlag}
             blueFlagWarn={race.blueFlagWarn}
@@ -1037,7 +1091,9 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
           )
         ) : null}
         {mouseSteerEnabled ? (
-          isThirdParty ? (
+          live(LIVE_KEYS, (t) => {
+          const mousePedal = mousePedalsEnabled ? t.throttle - t.brake : 0;
+          return isThirdParty ? (
             <SkinPanel cut="sm" innerClassName="flex flex-col items-center gap-1.5 px-4 py-2">
               <span className={`text-[10px] font-bold uppercase ${mousePedalsWaiting ? skinCss.inkCaution : skinCss.inkInfo}`}>
                 {mouseSteerLabel}
@@ -1047,7 +1103,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
                   <span className={`absolute inset-y-0 left-1/2 w-px ${skinCss.fillDim}`} />
                   <span
                     className={`absolute inset-y-0 w-2.5 -translate-x-1/2 ${skinCss.radiusSm} ${skinCss.fillInfo}`}
-                    style={{ left: `${50 + telemetry.steering * 48}%` }}
+                    style={{ left: `${50 + t.steering * 48}%` }}
                   />
                 </span>
                 {mousePedalsEnabled ? (
@@ -1074,7 +1130,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
                 <span className="relative h-2 w-44 overflow-hidden rounded-full bg-lc-titanium">
                   <span className="absolute inset-y-0 left-1/2 w-px bg-lc-chalk/40" />
                   {/* Moved by transform, so the steering dot doesn't lay out every tick */}
-                  <span className="absolute inset-0" style={{ transform: `translateX(${telemetry.steering * 48}%)` }}>
+                  <span className="absolute inset-0" style={{ transform: `translateX(${t.steering * 48}%)` }}>
                     <span className="absolute inset-y-0 left-1/2 w-2.5 -translate-x-1/2 rounded-full" style={{ backgroundColor: HUD_INFO }} />
                   </span>
                 </span>
@@ -1094,7 +1150,8 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
                 ) : null}
               </span>
             </div>
-          )
+          );
+          })
         ) : null}
       </div>
       </div>
@@ -1103,7 +1160,11 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
           centre stays the lights' own */}
       <div className="pointer-events-none absolute top-1/2 end-3 -translate-y-1/2 sm:end-4">
         <div style={anchor(scale, "center right")}>
-          <LaunchCue telemetry={telemetry} hudHidden={hudHidden} />
+          {/* The manual start's checklist, while the car waits on the grid holding the clutch */}
+          {live(
+            (t) => (t.start ? null : [false]),
+            (t) => <LaunchCue telemetry={t} hudHidden={hudHidden} />,
+          )}
         </div>
       </div>
 
@@ -1172,26 +1233,29 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         style={style ? { bottom: Math.round(style.bottomClearance * scale) } : undefined}
       >
         <div className="flex flex-col items-center gap-2" style={anchor(scale, "bottom center")}>
-          {showTrace ? (() => {
-            const p = pedalLayers(telemetry);
-            return (
-              <div className="hidden sm:block">
-                <InputTrace
-                  sample={{
-                    throttle: telemetry.throttle,
-                    brake: telemetry.brake,
-                    steering: telemetry.steering,
-                    steerInput: telemetry.steerInput,
-                    throttleOut: p.throttleOut,
-                    brakeOut: p.brakeOut,
-                    ffbClip: p.ffbClip,
-                  }}
-                  steerLockDeg={telemetry.steerLockDeg}
-                  aside={<PedalBars t={telemetry} />}
-                />
-              </div>
-            );
-          })() : null}
+          {showTrace ? (
+            <div className="hidden sm:block">
+              {/* The trace takes a sample on every commit: it follows the car itself */}
+              {live(LIVE_KEYS, (t) => {
+                const p = pedalLayers(t);
+                return (
+                  <InputTrace
+                    sample={{
+                      throttle: t.throttle,
+                      brake: t.brake,
+                      steering: t.steering,
+                      steerInput: t.steerInput,
+                      throttleOut: p.throttleOut,
+                      brakeOut: p.brakeOut,
+                      ffbClip: p.ffbClip,
+                    }}
+                    steerLockDeg={t.steerLockDeg}
+                    aside={<PedalBars t={t} />}
+                  />
+                );
+              })}
+            </div>
+          ) : null}
         </div>
       </div>
       </>
@@ -1251,6 +1315,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
             history={props.raceEnd?.history}
             nextRace={props.raceEnd?.nextRace}
             report={props.raceEnd?.report}
+            exportResults={props.raceEnd?.exportResults}
             support={props.raceEnd?.support}
           />
         </div>
@@ -1271,7 +1336,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
       />
     ) : null}
     {podiumStage === "playing" && !paused && props.raceEnd ? (
-      <PodiumOverlay rows={props.raceEnd.podium.rows} trackName={trackInfo.name} onSkip={props.raceEnd.onSkipPodium} />
+      <PodiumOverlay rows={props.raceEnd.podium.rows} trackName={trackInfo.name} onSkip={props.watch?.broadcast ? undefined : props.raceEnd.onSkipPodium} />
     ) : null}
     {podiumStage === "board" && !paused && props.raceEnd && race ? (
       <PodiumBoard
@@ -1279,7 +1344,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         context={props.raceEnd.podium.context ?? null}
         trackName={trackInfo.name}
         timeS={props.raceEnd.podiumTimeS ?? noPodiumTime}
-        onClose={props.raceEnd.onSkipPodium}
+        onClose={props.watch?.broadcast ? undefined : props.raceEnd.onSkipPodium}
       />
     ) : null}
 
@@ -1293,6 +1358,15 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
       mode={telemetry.liveTuner?.driveMode}
       active={!paused && !props.seatPanel && !podiumUp && !showUp && !props.replay}
     />
+
+    {/* (not over the podium, which names the cars itself) */}
+    {props.watch && !paused && !props.replay && !podiumUp ? (
+      <div dir={pageDir}>
+        {/* The race as it stands this frame (the snapshot's own is only sent again when its shape changes, and the
+            shared layer only renders when its own layout moves) */}
+        {live(LIVE_KEYS, (t) => (props.watch ? <WatchHud {...props.watch} race={props.watch.race ? (t.race ?? props.watch.race) : undefined} /> : null))}
+      </div>
+    ) : null}
 
     {/* Instant replay: only the badge and the transport bar show (under the pause menu, neither) */}
     {props.replay && !paused ? (
@@ -1347,6 +1421,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
         touchInput={Boolean(props.touchControls)}
       />
     ) : null}
+    </HotHudProvider>
     </HudRunProvider>
     </HudSkinProvider>
     </HudModeContext.Provider>

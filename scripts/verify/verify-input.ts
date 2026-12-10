@@ -34,6 +34,7 @@ import {
   PAD_LAYOUTS,
   PAD_PEDAL_SETS,
   PAD_RIGHT_STICK_BUTTON,
+  PAD_THROTTLE_BUTTON,
   padSteerAxis,
   pedalSetSources,
   pedalsOffSteerStick,
@@ -1398,6 +1399,74 @@ check('Android: a controller Chrome lays out without the standard mapping (a han
     else delete (globalThis as { navigator?: unknown }).navigator;
   }
 });
+check('nothing plugged in: connectedPads builds no list, and two of a kind still get their own ids', () => {
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const DESKTOP = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36';
+  const navWith = (getGamepads: () => (unknown | null)[]) =>
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: DESKTOP, getGamepads } });
+  try {
+    // Four empty slots, as Chrome reports them with nothing attached: an empty list, and a fresh one each call
+    navWith(() => [null, null, null, null]);
+    const none = connectedPads();
+    assert.deepEqual(none, []);
+    assert.notEqual(none, connectedPads(), 'no caller is ever handed a list another one holds');
+    // A pad the browser says has gone is not attached either
+    navWith(() => [{ ...pad('Xbox Wireless Controller', 'standard', [0, 0]), connected: false }]);
+    assert.deepEqual(connectedPads(), []);
+    // One pad comes through as it is, two of a kind get " #2"
+    const one = pad('Xbox Wireless Controller', 'standard', [0, 0]);
+    navWith(() => [one, null]);
+    assert.equal(connectedPads().length, 1);
+    assert.equal(connectedPads()[0], one, 'a lone pad keeps the object and the id the browser gave it');
+    navWith(() => [one, null, one]);
+    const two = connectedPads();
+    assert.equal(two.length, 2);
+    assert.equal(two[0]?.id, 'Xbox Wireless Controller');
+    assert.equal(two[1]?.id, 'Xbox Wireless Controller #2');
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'navigator', had);
+    else delete (globalThis as { navigator?: unknown }).navigator;
+  }
+});
+check('a reader fills its sets again without the frame before it losing what it was handed', () => {
+  const settings = { wheel: DEFAULT_WHEEL_SETTINGS, padButtons: rebindPadButton(DEFAULT_PAD_BUTTONS, 'boost', 0) };
+  const reader = new DeviceInputReader();
+  const boost = pad('Xbox Wireless Controller', 'standard', [0, 0], [0]);
+  const nothing = pad('Xbox Wireless Controller', 'standard', [0, 0]);
+  // A press is a press once: the set the frame before it was handed is what the edge is measured against
+  const first = reader.read([boost], settings, 1 / 60);
+  assert.ok(first.pressed.has('boost'));
+  assert.ok(first.held?.has('boost'));
+  const second = reader.read([boost], settings, 1 / 60);
+  assert.ok(second.held?.has('boost'));
+  assert.ok(!second.pressed.has('boost'), 'held down is not pressed again');
+  assert.notEqual(first.held, second.held, 'a frame never fills the set the frame before it was handed');
+  assert.ok(first.held?.has('boost'), 'and that set still reads as it did');
+  const third = reader.read([nothing], settings, 1 / 60);
+  assert.ok(!third.held?.has('boost'));
+  assert.ok(!third.pressed.has('boost'));
+  // The drive clears the presses itself when the headset took one: the frame after it still sees a new press
+  const fourth = reader.read([boost], settings, 1 / 60);
+  assert.ok(fourth.pressed.has('boost'));
+  fourth.pressed.clear();
+  const fifth = reader.read([nothing], settings, 1 / 60);
+  assert.equal(fifth.pressed.size, 0);
+  assert.ok(reader.read([boost], settings, 1 / 60).pressed.has('boost'), 'a press after a release is a press again');
+});
+check('a reader keeps the trigger hysteresis across frames with its sets filled again', () => {
+  // RT bound to an action: down past PAD_TRIGGER_PRESS, held until under PAD_TRIGGER_RELEASE, which the frame before
+  // it has to remember
+  const settings = { wheel: DEFAULT_WHEEL_SETTINGS, padButtons: rebindPadButton(DEFAULT_PAD_BUTTONS, 'boost', PAD_THROTTLE_BUTTON) };
+  const reader = new DeviceInputReader();
+  const trigger = (value: number) => pad('Xbox Wireless Controller', 'standard', [0, 0], [], { [PAD_THROTTLE_BUTTON]: value });
+  assert.ok(reader.read([trigger(0.9)], settings, 1 / 60).boostHeld, 'a full pull is down');
+  const between = (PAD_TRIGGER_RELEASE + PAD_TRIGGER_PRESS) / 2;
+  assert.ok(reader.read([trigger(between)], settings, 1 / 60).boostHeld, 'it holds between the two points once down');
+  assert.ok(!reader.read([trigger(0.01)], settings, 1 / 60).boostHeld, 'and lets go under the release point');
+  assert.ok(!reader.read([trigger(between)], settings, 1 / 60).boostHeld, 'a pull that never passed the press point is not down');
+  assert.ok(reader.read([trigger(0.9)], settings, 1 / 60).boostHeld);
+});
+
 check('auto-setup leaves a bound wheel alone; belt wheels get their defaults', () => {
   const bound = { ...DEFAULT_WHEEL_SETTINGS, steer: { padId: 'x', axis: 2, center: 0, invert: true } };
   assert.equal(autoConfigureWheel([pad(MOZA_BASE, '', [0])], bound), null);

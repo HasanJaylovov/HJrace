@@ -51,8 +51,9 @@ type Make = (t: BuiltTrackData, root?: THREE.Object3D | null) => SimulatorCar;
 const CARS: { id: string; open: boolean; make: Make }[] = [
   ...(Object.keys(VEHICLE_MODELS) as VehicleModelId[]).map((v) => ({
     id: v,
-    // The kart races with the road cars for now, but has no bodywork: it feels an open-wheeler's tow
-    open: VEHICLE_MODELS[v].classId === 'f1' || v === 'ka100',
+    // The kart races with the road cars for now, but has no bodywork: it feels an open-wheeler's tow. A Formula Student
+    // car is an open-wheeler too
+    open: VEHICLE_MODELS[v].classId === 'f1' || VEHICLE_MODELS[v].classId === 'fs' || v === 'ka100',
     make: (t: BuiltTrackData, root: THREE.Object3D | null = null) => createVehicleSim(v, t, root),
   })),
   // The LC26 on its older engine, which a player can still ask for

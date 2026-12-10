@@ -29,6 +29,7 @@ import { steerAngleOf, wheelRpmOf } from './car-pose';
 import { isRoomAiId } from '@/lib/net/wire';
 import { roomAiSkillOf } from './room-ai-roster';
 import { raceTimeLimitS } from './race-length';
+import { stopsRequiredFor } from '@/lib/net/steward/mandatory-stops';
 
 /** The longest step the AI cars take in one frame (s): a host back from a hidden tab doesn't leap its cars */
 export const ROOM_AI_MAX_STEP_S = 0.1;
@@ -116,7 +117,8 @@ export class RoomAiDrivers {
     // (a timed race's laps are the room's estimate: the stints read it, the room race says when its time is up)
     this.field.raceLaps = start.laps;
     this.field.raceMinutes = start.raceMinutes;
-    this.field.pitStopsRequired = 0;
+    // The room's mandatory stops: the AI cars plan them (none without a pit lane); the host judges every car's
+    this.field.pitStopsRequired = stopsRequiredFor(start.rules?.pitStops, start.laps, true);
     this.field.startRoomRace({
       standing: start.startType !== 'rolling',
       fieldSize: start.grid.length,
@@ -171,7 +173,7 @@ export class RoomAiDrivers {
     }
     // (a timed race's lap count from the room race once its time is up, race-session.ts `lapsToRun`)
     if (f.frame.phase === 'racing') f.race.lapsToRun(f.frame.raceTimeS);
-    field.setRoomClock(f.frame.raceTimeS, f.race.flagOut, f.race.finalLaps);
+    field.setRoomClock(f.frame.raceTimeS, f.race.flagOut, f.race.endLaps);
     field.setRoomHostOff(f.hostPaused);
     field.setRoomRemotes(this.remotesOf(f.players));
     field.update(dt);

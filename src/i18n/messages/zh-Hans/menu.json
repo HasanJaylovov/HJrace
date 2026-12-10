@@ -134,8 +134,14 @@
     "chaparralMore": "3D 模型：{model}，LoD：{lods}，皮肤：{skins}，物理：{physics}，配置：{config}，声音：{sound}",
     "f12007Work": "2007 年十一辆一级方程式赛车的模型、涂装、声音与物理，作者 <a>{author}</a>",
     "m6Work": "{car} 的模型、涂装、声音与物理，作者 {author}",
+    "orecaMore": "基础 3D 模型：{model}，3D 部件：{parts}，重制：{rework}，空气动力学与数据：{data}，轮胎数据：{tyres}",
+    "engineDataBy": "发动机、功率与电子系统数据：{name}",
+    "reworkWork": "{car} 的模型重制、涂装、声音与物理，作者 {author}",
     "madeWith": "与 {name} 合作制作",
     "dashBy": "仪表屏幕作者 {name}",
+    "gearboxBy": "摩托车变速箱作者 {name}",
+    "workSoundDataAnimations": "{car} 作者 {author}，声音与物理数据由 {by1} 和 {by2} 制作，动画由 {animations} 制作",
+    "workDataSoundLiveries": "{car} 作者 {author}，物理数据由 {data} 制作，声音由 {sound} 制作，涂装由 {liveries} 制作",
     "lianaWork": "物理取自“<t>{title}</t>”（<s>{site}</s>），作者 <a>{author}</a>",
     "sceneryTitle": "场边景观（RISE Motordrome）",
     "sceneryNote": "经简化与重新编码材质后配置于赛道旁的树木、灌木与直升机点位。看台与其余物件则为本专案原创。",
@@ -1321,7 +1327,10 @@
     "folderNote": "游戏旁模组文件夹内的套件也会显示于此。若要移除，请直接删除该套件文件夹。",
     "launcherFolderNote": "你的模组文件夹内的套件也会显示于此。将套件文件夹放入即可新增，删除文件夹即可移除。",
     "openFolder": "打开文件夹",
-    "openFailed": "无法打开文件夹："
+    "openFailed": "无法打开文件夹：",
+    "test": "测试",
+    "testNamed": "测试 {name}",
+    "testCommand": "要测试此文件夹中的套件，请在仓库中运行 <code>{command}</code>。"
   },
   "modConvert": {
     "title": "从其他游戏转换",
@@ -1418,7 +1427,12 @@
     "errorGone": "汇入文件夹中已找不到该文件夹。",
     "errorNoItem": "该赛道或车辆已不在那里：请刷新列表。",
     "errorScanning": "启动器仍在检查内容：请稍后再试。",
-    "noSession": "转换功能仅能在启动器开启的游戏视窗中使用。请从启动器开启游戏：重新启动它，或使用启动时显示的网址。"
+    "noSession": "转换功能仅能在启动器开启的游戏视窗中使用。请从启动器开启游戏：重新启动它，或使用启动时显示的网址。",
+    "testing": "正在测试 {name}……",
+    "testingHint": "像检查游戏自带内容一样：驾驶其中的赛车，并由 AI 跑完其中的赛道，每项约需一分钟。",
+    "tested": "{name} 通过了检查。",
+    "testFailed": "{name} 未通过检查：",
+    "testFound": "测试结果："
   },
   "browserAdvice": {
     "softwareTitle": "游戏正由 CPU 绘制",
@@ -1437,6 +1451,8 @@
     "gotIt": "知道了"
   },
   "showroom": {
+    "openPanels": "打开车门",
+    "closePanels": "关闭车门",
     "back": "返回",
     "done": "完成",
     "actions": "展厅操作",

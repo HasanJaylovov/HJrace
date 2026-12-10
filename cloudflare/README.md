@@ -13,6 +13,11 @@ game's online side (`cloudflare/api`). Every part of it is optional and has its 
 | Player accounts (`api/accounts/`) | Optional sign-in with Discord, Google, Steam or a passkey: names kept on the account (they never lapse), a save the account's devices share, link codes for the desktop app | D1 (`librecorsa-accounts`, plus `drivers.account_id` and `account_keys` on `librecorsa-board`) and R2 (`librecorsa-ghosts`, under `accounts/ghosts/`) | `ONLINE_ACCOUNTS` |
 | Career board (`api/career-board.ts`) | Careers ranked by career score, one board per discipline, with each career's seasons and rounds | D1 (`librecorsa-board`, tables `career_board`, `career_board_detail`, `career_board_counts`, `career_posts`, migration `0024_career_board.sql`) | `ONLINE_CAREERS` (with `ONLINE_BOARD`; off by default) |
 
+The hosted cars and circuits are for this site's own pages: `cloudflare/proxy-guard.js` refuses them (403) to another
+site's proxy (a `vercel.json` rewrite to librecorsa.org and the like) and to other sites' pages, in the Worker and in a
+WAF custom rule that runs ahead of the Worker's cache (`npm run proxy-guard-waf -- --apply`, with a token that has Zone
+WAF Edit). Details in `docs/HOSTED-CONTENT.md`.
+
 The game asks `GET /api/config` at run time, so a switch set to `"off"` (then `npx wrangler deploy`, or a push to
 main) takes effect without a new build of the game, which falls back by itself: room codes go through the public
 PeerJS broker, lap times stay in the browser, the Races card goes away, the game keeps a driver key per device and

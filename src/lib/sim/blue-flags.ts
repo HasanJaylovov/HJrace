@@ -65,10 +65,15 @@ interface TrackedLapper {
 export class BlueFlagJudge {
   private readonly tracked = new Map<string, TrackedLapper>();
   private current: BlueFlagActive | null = null;
+  /** The lappers seen this tick, and the calls made: kept and refilled, never built again (this runs every tick) */
+  private readonly seenBuf = new Set<string>();
+  private readonly eventsBuf: BlueFlagEvent[] = [];
 
   public reset(): void {
     this.tracked.clear();
     this.current = null;
+    this.seenBuf.clear();
+    this.eventsBuf.length = 0;
   }
 
   /** Active blue flag for the HUD, or null when no lapping car is close behind */
@@ -83,14 +88,18 @@ export class BlueFlagJudge {
     cars: readonly BlueFlagCar[],
     active: boolean
   ): BlueFlagEvent[] {
+    // (the calls are read straight back by the caller and never kept: the next tick writes over them)
+    const events = this.eventsBuf;
+    events.length = 0;
     if (!active || trackLengthM <= 0) {
       this.tracked.clear();
       this.current = null;
-      return [];
+      return events;
     }
-    const events: BlueFlagEvent[] = [];
-    const seen = new Set<string>();
-    let closest: { code: string; behindM: number; entry: TrackedLapper } | null = null;
+    const seen = this.seenBuf;
+    seen.clear();
+    let closestBehindM = 0;
+    let closestEntry: TrackedLapper | null = null;
 
     for (const c of cars) {
       if (c.exempt || c.distM - playerDistM < 0.5 * trackLengthM) continue;
@@ -128,20 +137,22 @@ export class BlueFlagJudge {
         }
       }
       this.tracked.set(c.code, entry);
-      if (!closest || c.behindM < closest.behindM) {
-        closest = { code: c.code, behindM: c.behindM, entry };
+      if (closestEntry === null || c.behindM < closestBehindM) {
+        closestBehindM = c.behindM;
+        closestEntry = entry;
       }
     }
 
-    for (const code of [...this.tracked.keys()]) {
+    // (deleting as the keys are walked is safe: a key already passed stays passed, and one deleted ahead is skipped)
+    for (const code of this.tracked.keys()) {
       if (!seen.has(code)) this.tracked.delete(code);
     }
 
-    this.current = closest
+    this.current = closestEntry
       ? {
-          code: closest.code,
-          warned: closest.entry.warned,
-          remainingS: Math.max(0, closest.entry.nextPenaltyS - closest.entry.heldS),
+          code: closestEntry.code,
+          warned: closestEntry.warned,
+          remainingS: Math.max(0, closestEntry.nextPenaltyS - closestEntry.heldS),
         }
       : null;
 

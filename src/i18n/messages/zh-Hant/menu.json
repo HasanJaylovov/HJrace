@@ -134,8 +134,14 @@
     "chaparralMore": "3D 模型：{model}，LoD：{lods}，外觀：{skins}，物理：{physics}，設定：{config}，聲音：{sound}",
     "f12007Work": "2007 年十一輛一級方程式賽車的模型、塗裝、聲音與物理，作者 <a>{author}</a>",
     "m6Work": "{car} 的模型、塗裝、聲音與物理，作者 {author}",
+    "orecaMore": "基礎 3D 模型：{model}，3D 部件：{parts}，重製：{rework}，空氣動力學與資料：{data}，輪胎資料：{tyres}",
+    "engineDataBy": "引擎、功率與電子系統資料：{name}",
+    "reworkWork": "{car} 的模型重製、塗裝、聲音與物理，作者 {author}",
     "madeWith": "與 {name} 合作製作",
     "dashBy": "儀表螢幕作者 {name}",
+    "gearboxBy": "機車變速箱作者 {name}",
+    "workSoundDataAnimations": "{car} 作者 {author}，聲音與物理資料由 {by1} 和 {by2} 製作，動畫由 {animations} 製作",
+    "workDataSoundLiveries": "{car} 作者 {author}，物理資料由 {data} 製作，聲音由 {sound} 製作，塗裝由 {liveries} 製作",
     "lianaWork": "物理取自「<t>{title}</t>」（<s>{site}</s>），作者 <a>{author}</a>",
     "sceneryTitle": "場邊景觀（RISE Motordrome）",
     "sceneryNote": "經簡化與重新編碼材質後配置於賽道旁的樹木、灌木與直升機點位。看台與其餘物件則為本專案原創。",
@@ -1321,7 +1327,10 @@
     "folderNote": "遊戲旁模組資料夾內的套件也會顯示於此。若要移除，請直接刪除該套件資料夾。",
     "launcherFolderNote": "你的模組資料夾內的套件也會顯示於此。將套件資料夾放入即可新增，刪除資料夾即可移除。",
     "openFolder": "開啟資料夾",
-    "openFailed": "無法開啟資料夾："
+    "openFailed": "無法開啟資料夾：",
+    "test": "測試",
+    "testNamed": "測試 {name}",
+    "testCommand": "若要測試此資料夾中的套件，請在儲存庫中執行 <code>{command}</code>。"
   },
   "modConvert": {
     "title": "從其他遊戲轉換",
@@ -1418,7 +1427,12 @@
     "errorGone": "匯入資料夾中已找不到該資料夾。",
     "errorNoItem": "該賽道或車輛已不在該處：請重新整理清單。",
     "errorScanning": "啟動器仍在檢查內容：請稍後再試。",
-    "noSession": "轉換功能僅能在啟動器開啟的遊戲視窗中使用。請從啟動器開啟遊戲：重新啟動它，或使用啟動時顯示的網址。"
+    "noSession": "轉換功能僅能在啟動器開啟的遊戲視窗中使用。請從啟動器開啟遊戲：重新啟動它，或使用啟動時顯示的網址。",
+    "testing": "正在測試 {name}……",
+    "testingHint": "比照檢查遊戲內建內容的方式：駕駛其中的賽車，並由 AI 跑完其中的賽道，每項約需一分鐘。",
+    "tested": "{name} 通過了檢查。",
+    "testFailed": "{name} 未通過檢查：",
+    "testFound": "測試結果："
   },
   "browserAdvice": {
     "softwareTitle": "遊戲正由 CPU 繪製",
@@ -1437,6 +1451,8 @@
     "gotIt": "知道了"
   },
   "showroom": {
+    "openPanels": "打開車門",
+    "closePanels": "關閉車門",
     "back": "返回",
     "done": "完成",
     "actions": "展示間操作",

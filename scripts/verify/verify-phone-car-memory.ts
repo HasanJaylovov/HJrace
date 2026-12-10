@@ -18,6 +18,9 @@ import {
 } from "../../src/lib/render/car-texture-budget";
 import { opponentCarSkin } from "../../src/lib/sim/visual-fx";
 import { carById } from "../../src/lib/cars/car-registry";
+import { isXboxBrowser } from "../../src/lib/browser-support";
+import { noteRenderer, resetGpuPageState } from "../../src/lib/render/gpu-health";
+import { ktx2WorkerLimit } from "../../src/lib/render/ktx2";
 import { hasFile, noteSkip } from "../lib/hosted-files";
 
 let failed = 0;
@@ -39,6 +42,29 @@ check("phone: the AI still wear more than one Ferrari livery", lightSkins.size >
 check("desktop: the AI race every team's body", fullBodies.size === 11, `${fullBodies.size} bodies`);
 const gt3Same = codes.every((c) => opponentCarSkin("amg-gt3", c, null, true)?.id === opponentCarSkin("amg-gt3", c, null, false)?.id);
 check("a car without team bodies (GT3) picks the same liveries on both", gt3Same);
+
+// --- Xbox Edge & software renderer memory-constrained guards ----------------------------------------------------
+const desktopEdgeUa = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Edg/150.0.0.0";
+check(
+  "xbox: isXboxBrowser detects Xbox UA, client hints, and gamepadInputEmulation while rejecting desktop Edge",
+  isXboxBrowser({ navigator: { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; Xbox; Xbox Series S) AppleWebKit/537.36 Edg/135.0" } } as unknown as typeof globalThis) &&
+    isXboxBrowser({ navigator: { userAgent: desktopEdgeUa, gamepadInputEmulation: "mouse" } } as unknown as typeof globalThis) &&
+    isXboxBrowser({ navigator: { userAgent: desktopEdgeUa, userAgentData: { platform: "Xbox" } } } as unknown as typeof globalThis) &&
+    !isXboxBrowser({ navigator: { userAgent: desktopEdgeUa } } as unknown as typeof globalThis),
+);
+check(
+  "xbox: ktx2WorkerLimit caps every Basis WASM pool to 1 worker on constrained devices even with 16 cores",
+  ktx2WorkerLimit("etc1s", 16, true) === 1 &&
+    ktx2WorkerLimit("uastc", 16, true) === 1 &&
+    ktx2WorkerLimit("phone", 16, true) === 1 &&
+    ktx2WorkerLimit("etc1s", 16, false) === 4,
+);
+noteRenderer("Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11", null);
+check(
+  "software: ktx2WorkerLimit caps Basis WASM pool to 1 worker when session renderer is software (WARP)",
+  ktx2WorkerLimit("etc1s", 16) === 1 && ktx2WorkerLimit("uastc", 16) === 1,
+);
+resetGpuPageState();
 
 // --- Image headers ----------------------------------------------------------------------------------------------
 const bytes = (...parts: (number[] | string)[]) =>

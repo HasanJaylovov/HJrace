@@ -22,11 +22,21 @@ import { LC25_CAR_CONFIG } from '../../src/lib/sim/f12025-car/Lc25Config';
 import { F12007_CONFIG } from '../../src/lib/sim/f1-2007/F12007Config';
 import { AMG_GT3_CONFIG } from '../../src/lib/sim/gt3/AmgGt3Config';
 import { BMW_M6_GT3_CONFIG } from '../../src/lib/sim/gt3/BmwM6Gt3Config';
+import { MX5_GT4_CONFIG } from '../../src/lib/sim/gt3/Mx5Gt4Config';
+import { ASTON_VANTAGE_GTE_CONFIG } from '../../src/lib/sim/gt3/AstonVantageGteConfig';
+import { PORSCHE_911_RSR_CONFIG } from '../../src/lib/sim/gt3/Porsche911RsrConfig';
+import { FERRARI_488_GTE_CONFIG } from '../../src/lib/sim/gt3/Ferrari488GteConfig';
+import { NISSAN_GTR_GT1_CONFIG } from '../../src/lib/sim/gt3/NissanGtrGt1Config';
 import { LC_LMDH_CONFIG } from '../../src/lib/sim/proto/LcLmdhConfig';
 import { MTR_496R_CONFIG } from '../../src/lib/sim/proto/Mtr496rConfig';
 import { ZONDA_C12R_CONFIG } from '../../src/lib/sim/proto/ZondaC12rConfig';
+import { LIGIER_JSP4_CONFIG } from '../../src/lib/sim/proto/LigierJsp4Config';
+import { AUDI_R8_HIT_CONFIG } from '../../src/lib/sim/proto/AudiR8HitConfig';
+import { ORECA_07_CONFIG } from '../../src/lib/sim/proto/Oreca07Config';
+import { VANWALL_680_CONFIG } from '../../src/lib/sim/proto/Vanwall680Config';
 import { BMW_M1_PROCAR_CONFIG } from '../../src/lib/sim/classic/BmwM1ProcarConfig';
 import { PORSCHE_934_RSR_CONFIG } from '../../src/lib/sim/classic/Porsche934RsrConfig';
+import { COPA_MONTANA_CONFIG } from '../../src/lib/sim/stock/CopaMontanaConfig';
 import { CHAPARRAL_2D_CONFIG, CHAPARRAL_2D_67_CONFIG } from '../../src/lib/sim/classic/Chaparral2dConfig';
 import { NISSAN_R32_CONFIG } from '../../src/lib/sim/classic/NissanR32Config';
 import { NISSAN_R33_CONFIG } from '../../src/lib/sim/classic/NissanR33Config';
@@ -52,7 +62,7 @@ function check(name: string, fn: () => string | void): void {
 interface FleetEntry {
   id: VehicleModelId;
   cfg: CarPhysicsConfig;
-  carClass: 'f1' | 'proto' | 'gt3' | 'touring' | 'classic' | 'road';
+  carClass: 'f1' | 'proto' | 'gt3' | 'touring' | 'stock' | 'classic' | 'road';
   assisted: boolean;
 }
 
@@ -64,10 +74,20 @@ const FLEET: readonly FleetEntry[] = [
   { id: 'lc-lmdh', cfg: LC_LMDH_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
   { id: 'mtr-496r', cfg: MTR_496R_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
   { id: 'zonda-c12r', cfg: ZONDA_C12R_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
+  { id: 'ligier-jsp4', cfg: LIGIER_JSP4_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
+  { id: 'audi-r8-hit', cfg: AUDI_R8_HIT_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
+  { id: 'oreca-07', cfg: ORECA_07_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
+  { id: 'vanwall-680', cfg: VANWALL_680_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
   { id: 'amg-gt3', cfg: AMG_GT3_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
   { id: 'bmw-m6-gt3', cfg: BMW_M6_GT3_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
+  { id: 'mx5-gt4', cfg: MX5_GT4_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
+  { id: 'aston-vantage-gte', cfg: ASTON_VANTAGE_GTE_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
+  { id: 'porsche-911-rsr', cfg: PORSCHE_911_RSR_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
+  { id: 'ferrari-488-gte', cfg: FERRARI_488_GTE_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
+  { id: 'nissan-gtr-gt1', cfg: NISSAN_GTR_GT1_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
   { id: 'nissan-r32-jtcc', cfg: NISSAN_R32_CONFIG as unknown as CarPhysicsConfig, carClass: 'touring', assisted: true },
   { id: 'nissan-r33-jgtc', cfg: NISSAN_R33_CONFIG as unknown as CarPhysicsConfig, carClass: 'touring', assisted: true },
+  { id: 'copa-montana', cfg: COPA_MONTANA_CONFIG as unknown as CarPhysicsConfig, carClass: 'stock', assisted: true },
   { id: 'bmw-m1-procar', cfg: BMW_M1_PROCAR_CONFIG as unknown as CarPhysicsConfig, carClass: 'classic', assisted: false },
   { id: 'porsche-934-rsr', cfg: PORSCHE_934_RSR_CONFIG as unknown as CarPhysicsConfig, carClass: 'classic', assisted: false },
   { id: 'chaparral-2d', cfg: CHAPARRAL_2D_CONFIG as unknown as CarPhysicsConfig, carClass: 'classic', assisted: false },

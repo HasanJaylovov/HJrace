@@ -5,6 +5,8 @@ import type { GraphicsQuality } from "@/lib/settings/player-settings";
 import { SKY_COVER_SPECS, type SessionConditions } from "@/lib/sim/weather";
 import { carFxSlotsOf, type CarFxFlares } from "./car-fx-slots";
 import { markPerCarCopy } from "./car-pool-source";
+import { lampIslandMask, type LampIsland, type LampIslandSource } from "./lamp-island-mask";
+import { lensGlowMask } from "./lamp-lens-mask";
 import { LOW_BEAM_GLSL } from "./headlight-profile";
 import { leverOn } from "./shader-levers";
 import type { CarExtFx, ExtEmissiveEntry, ExtLightEntry, RGB3 } from "./car-ext-fx-types";
@@ -97,6 +99,19 @@ const _wetLampSum = new THREE.Vector3();
 /** Lens glow of the headlight materials: low beam, high beam */
 const LENS_GLOW_LOW = 4.5;
 const LENS_GLOW_HIGH = 10;
+/**
+ * Lens glow with the lamps lit and no beam (`setLensesLit`), and of a lens with its own emissive map (the model's own
+ * lit parts, often a thin DRL strip: dim at the low beam's glow behind a cover)
+ */
+const LENS_GLOW_LIT = 3;
+const LENS_GLOW_OWN = 6;
+/** Lens glow of a lamp lit through its named parts (`lensIslands`): the full-strength parts are its light guides */
+const LENS_GLOW_PARTS = 8;
+/**
+ * A lamp cover drawn as dark tinted glass (black at 40-55 % opacity in the Sketchfab exports, meant for their
+ * renderer's transmission) is cleared to this opacity: it hid the lit lamp behind it
+ */
+const LAMP_COVER_OPACITY = 0.12;
 
 /** Sun elevation below which automatic headlights switch on (deg; covers dawn, dusk, night) */
 export const AUTO_HEADLIGHT_SUN_DEG = 6;
@@ -223,6 +238,19 @@ export interface HeadlightProfile {
   rearLamps?: readonly LampPlacement[];
   /** True when lamp coordinates are measured from the car's GLB (skip coarse bounding-box Z clamping) */
   measured?: boolean;
+  /**
+   * The parts of the headlight that glow when it is lit, for a model whose lamp texture does not say: its UV islands
+   * by a point inside each, and how strongly each glows (lamp-island-mask.ts). Light guides (the DRL) at full, the
+   * reflectors and projector lenses dimmer; the housing stays dark. Without it the lamp glows where its own emissive
+   * map says, or where its colour texture is near white
+   */
+  lensIslands?: readonly LampIsland[];
+  /**
+   * Materials that are the headlight's lens though no name rule finds them (by the GLB's name or an AC port's original
+   * KN5 name): a lens glass over a reflector, a projector behind a dark glass. They glow through their near-white texels
+   * (lamp-lens-mask.ts), whole when untextured, and a thin glass is made solid while it glows
+   */
+  lensMaterials?: readonly string[];
 }
 
 /** Helper to build symmetric left/right rear lamp pairs */
@@ -287,6 +315,23 @@ const CLASS_PROFILES: Readonly<Record<CarClassId, HeadlightProfile>> = {
     flareSizeM: 0.32,
     rearFlareSizeM: 0.20,
   },
+  // A pickup-bodied stock car: halogen lamps in a road car's grille, a long tail [est; each car's own lamps override]
+  stock: {
+    halfWidthM: 0.66,
+    heightM: 0.62,
+    frontZM: 2.22,
+    rearZM: -2.30,
+    rearHalfWidthM: 0.70,
+    rearHeightM: 0.80,
+    color: 0xfff4dc,
+    intensity: 300,
+    distanceM: 240,
+    angleRad: 0.58,
+    penumbra: 0.64,
+    aimSpreadM: 3.4,
+    flareSizeM: 0.30,
+    rearFlareSizeM: 0.22,
+  },
   classic: {
     halfWidthM: 0.58,
     heightM: 0.54,
@@ -319,6 +364,24 @@ const CLASS_PROFILES: Readonly<Record<CarClassId, HeadlightProfile>> = {
     flareSizeM: 0.28,
     rearFlareSizeM: 0.22,
   },
+  // A Formula Student car has no headlights, only the rain light its rules ask for, low on the rear [est]
+  fs: {
+    frontLamps: false,
+    halfWidthM: 0.14,
+    heightM: 0.45,
+    frontZM: 1.45,
+    rearZM: -1.40,
+    rearHalfWidthM: 0,
+    rearHeightM: 0.35,
+    color: 0xf4f8ff,
+    intensity: 175,
+    distanceM: 175,
+    angleRad: 0.54,
+    penumbra: 0.62,
+    aimSpreadM: 2.8,
+    flareSizeM: 0.14,
+    rearFlareSizeM: 0.14,
+  },
 };
 
 /**
@@ -337,6 +400,14 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     rearHeightM: 0.3,
     flareSizeM: 0.12,
     rearFlareSizeM: 0.12,
+  },
+  // The CAT04's one rain light (GEO_BrakeLight, 9 cm wide), on the centreline under its rear impact structure
+  cat04: {
+    rearZM: -0.91,
+    rearHalfWidthM: 0,
+    rearHeightM: 0.23,
+    rearFlareSizeM: 0.12,
+    measured: true,
   },
   // No front lamps (an F1 car, see the class); the front values sit on the nose top of the Qvist body all the same
   lc26: {
@@ -384,6 +455,24 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
       [0.66, 0.695, -2.14, 0.18],
     ]),
     measured: true,
+    // The "eyebrow" light guide over the lamp (its daytime light) and its lip; the three LED reflectors under it and
+    // the three small pods below them, dimmer, and the lower lamp's six reflectors faintest
+    lensIslands: [
+      [0.9481, 0.2062],
+      [0.0447, 0.9094],
+      [0.2159, 0.8186],
+      [0.1321, 0.1097],
+      [0.2519, 0.9122, 0.8],
+      [0.617, 0.8189, 0.8],
+      [0.7857, 0.7456, 0.45],
+      [0.97, 0.9092, 0.45],
+      [0.2095, 0.6918, 0.45],
+      [0.6757, 0.0183, 0.35],
+      [0.9616, 0.5852, 0.15],
+      [0.965, 0.1071, 0.15],
+      [0.3569, 0.9124, 0.15],
+      [0.4858, 0.9115, 0.15],
+    ],
   },
   "bmw-m4-gt3": {
     halfWidthM: 0.70,
@@ -399,6 +488,13 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
       [0.66, 0.76, -2.32, 0.19],
     ]),
     measured: true,
+    // Its emissive map lights only the tail lamps: the two L-shaped light guides a side (the daytime light), the LED
+    // column beside each, and the hexagonal projector lenses, dimmer
+    lensIslands: [
+      [0.0804, 0.7266],
+      [0.0417, 0.0986, 0.8],
+      [0.4176, 0.3503, 0.35],
+    ],
   },
   "mtr-496r": {
     halfWidthM: 0.58,
@@ -412,6 +508,25 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     rearLamps: rearPairs([
       [0.561, 0.65, -2.04, 0.18],
       [0.73, 0.65, -1.94, 0.18],
+    ]),
+    measured: true,
+  },
+  // LC-GT3: the slit headlights at the nose's corners (the middle of each one's two LED bars); at the back the tail
+  // ring's ends and top, and the rain light on the centre line under it (measured from the body
+  // scripts/cars/build_lc_gt3_v2.py builds)
+  "lc-gt3": {
+    halfWidthM: 0.77,
+    heightM: 0.52,
+    frontZM: 1.96,
+    rearHalfWidthM: 0.8,
+    rearHeightM: 0.56,
+    rearZM: -1.91,
+    flareSizeM: 0.16,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.8, 0.56, -1.91, 0.14],
+      [0.45, 0.75, -1.93, 0.12],
+      [0, 0.44, -1.94, 0.1],
     ]),
     measured: true,
   },
@@ -429,6 +544,125 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
       [0.687, 0.486, -2.19, 0.14],
       [0.687, 0.411, -2.21, 0.14],
     ]),
+    measured: true,
+  },
+  // From ligier-jsp4.glb: the headlamps (lights.ini LIGHT_1), the tall brake lamps (BRAKE_0) and the tail-light bars
+  // inboard of them (LIGHT_0)
+  "ligier-jsp4": {
+    halfWidthM: 0.73,
+    heightM: 0.48,
+    frontZM: 1.7,
+    rearHalfWidthM: 0.74,
+    rearHeightM: 0.37,
+    rearZM: -2.26,
+    flareSizeM: 0.26,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.741, 0.37, -2.26, 0.14],
+      [0.57, 0.358, -2.18, 0.1],
+    ]),
+    measured: true,
+  },
+  // From audi-r8-hit.glb: the main beams (lights.ini LIGHT_2, the low-beam strips LIGHT_1 run 11 cm inboard of them),
+  // the tail-light bars, which are also the brake lamps (LIGHT_0, BRAKE_0), and the rain light on the centre line
+  // (LIGHT_3)
+  "audi-r8-hit": {
+    halfWidthM: 0.78,
+    heightM: 0.53,
+    frontZM: 1.71,
+    rearHalfWidthM: 0.6,
+    rearHeightM: 0.68,
+    rearZM: -1.99,
+    flareSizeM: 0.26,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.6, 0.677, -1.99, 0.14],
+      [0, 0.568, -2.19, 0.08],
+    ]),
+    measured: true,
+  },
+  // From oreca-07.glb: the twin projectors each side (lights.ini LIGHT_0), the brake lamps up the wing's endplates and
+  // low beside the diffuser (BRAKE_0), and the tail-light strips outboard of the diffuser (LIGHT_1)
+  "oreca-07": {
+    halfWidthM: 0.69,
+    heightM: 0.49,
+    frontZM: 2.0,
+    rearHalfWidthM: 0.89,
+    rearHeightM: 0.78,
+    rearZM: -2.24,
+    flareSizeM: 0.22,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.89, 0.775, -2.24, 0.14],
+      [0.77, 0.15, -2.24, 0.1],
+      [0.65, 0.14, -2.23, 0.06],
+    ]),
+    measured: true,
+  },
+  // From vanwall-680.glb: the headlamps' main beams (lights.ini LIGHT_0, its light strip 0.2 m above them), the tail-light
+  // strips down the rear bodywork (LIGHT_1), and the lamps on the rear wing's endplates, brake lamps with the rain light
+  // above them (BRAKE_0, LIGHT_10)
+  "vanwall-680": {
+    halfWidthM: 0.78,
+    heightM: 0.3,
+    frontZM: 2.15,
+    rearHalfWidthM: 0.78,
+    rearHeightM: 0.5,
+    rearZM: -2.14,
+    flareSizeM: 0.26,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.78, 0.5, -2.14, 0.14],
+      [0.956, 0.93, -2.155, 0.1],
+    ]),
+    measured: true,
+  },
+  // From aston-vantage-gte.glb: the outer headlamps (lights.ini LIGHT_0, the inner pair LIGHT_1 runs 12 cm inboard of
+  // them, the endurance lamps LIGHT_2 low in the grille), the tail lamps, which are also the brake lamps (BRAKE_0 and
+  // BRAKE_1, lit dim while running), and the rain light on the centre line under the diffuser (LIGHT_3)
+  "aston-vantage-gte": {
+    halfWidthM: 0.73,
+    heightM: 0.56,
+    frontZM: 1.96,
+    rearHalfWidthM: 0.59,
+    rearHeightM: 0.77,
+    rearZM: -1.99,
+    flareSizeM: 0.24,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.59, 0.771, -1.99, 0.14],
+      [0, 0.463, -2.23, 0.07],
+    ]),
+    measured: true,
+  },
+  // From ferrari-488-gte.glb: the main beams (lights.ini LIGHT_1, outboard of the projectors LIGHT_3), the tail lights
+  // (BRAKE_0) and the rain light on the centre line (LIGHT_2)
+  "ferrari-488-gte": {
+    halfWidthM: 0.7,
+    heightM: 0.56,
+    frontZM: 2.14,
+    rearHalfWidthM: 0.78,
+    rearHeightM: 0.78,
+    rearZM: -1.8,
+    flareSizeM: 0.26,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.78, 0.777, -1.8, 0.14],
+      [0, 0.556, -1.98, 0.08],
+    ]),
+    measured: true,
+  },
+  // From nissan-gtr-gt1.glb: the outer headlamps (lights.ini LIGHT_0; the inner pair, LIGHT_1, sit 8 cm inboard of them)
+  // and the tail-light clusters, which are also the brake lamps (LIGHT_2, BRAKE_0)
+  "nissan-gtr-gt1": {
+    halfWidthM: 0.69,
+    heightM: 0.59,
+    frontZM: 1.75,
+    rearHalfWidthM: 0.55,
+    rearHeightM: 0.75,
+    rearZM: -1.99,
+    flareSizeM: 0.26,
+    rearFlareSizeM: 0.14,
     measured: true,
   },
   "lc-lmdh": {
@@ -471,6 +705,8 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
       [0.61, 0.68, -2.07, 0.17],
     ]),
     measured: true,
+    // The GT500 car's one small projector a side, in the duct where the road car's headlamp was, behind a dark glass
+    lensMaterials: ["lights_smooth_CH1_FFA96AFF"],
   },
   "nissan-r32-jtcc": {
     halfWidthM: 0.48,
@@ -523,6 +759,8 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
       [0.585, 0.498, -1.88, 0.14],
     ]),
     measured: true,
+    // The twin headlamps in each of the nose's openings
+    lensMaterials: ["EXT_Headlight_Bulbs"],
   },
   "chaparral-2d-67": {
     halfWidthM: 0.58,
@@ -538,6 +776,7 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
       [0.547, 0.364, -1.73, 0.14],
     ]),
     measured: true,
+    lensMaterials: ["EXT_Headlight_Bulbs"],
   },
   "bmw-m6-gt3": {
     halfWidthM: 0.64,
@@ -548,6 +787,25 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     rearZM: -2.31,
     flareSizeM: 0.26,
     rearFlareSizeM: 0.18,
+    measured: true,
+  },
+  // From porsche-911-rsr.glb: the headlamps on the front wings (lights.ini LIGHT_5, the flashing main beam, in the
+  // housings of LIGHT_2 and LIGHT_3), the tail-light strips (LIGHT_0), the brake lamps behind them (BRAKE_0) and the
+  // rain light on the centre line (LIGHT_1)
+  "porsche-911-rsr": {
+    halfWidthM: 0.7,
+    heightM: 0.63,
+    frontZM: 1.63,
+    rearHalfWidthM: 0.63,
+    rearHeightM: 0.68,
+    rearZM: -1.95,
+    flareSizeM: 0.24,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.629, 0.679, -1.951, 0.14],
+      [0.594, 0.66, -2.048, 0.12],
+      [0, 0.747, -2.182, 0.08],
+    ]),
     measured: true,
   },
   "porsche-934-rsr": {
@@ -564,6 +822,20 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
       [0.59, 0.46, -1.83, 0.16],
     ]),
     measured: true,
+    // The round headlamps' fluted glass (one atlas with the indicators' and tail lamps' lenses) over the chrome bowl
+    lensMaterials: ["LIGHTS_GLASS_FRONT"],
+  },
+  // Its brake and tail lamps measured from the GLB; its headlamps are painted on the livery, so the front keeps the
+  // Stock Car class's placement
+  "copa-montana": {
+    rearHalfWidthM: 0.64,
+    rearHeightM: 0.71,
+    rearZM: -2.19,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.64, 0.71, -2.18, 0.14],
+      [0.64, 0.52, -2.19, 0.12],
+    ]),
   },
 };
 
@@ -689,6 +961,10 @@ const GENERIC_LIGHT_MAT_RE = /(?:^|_)lights?(?:_?\d+)?$|interactive_lights/i;
 const EXCLUDED_FRONT_LIGHT_RE = /(?:tail|brake|reverse|indicator|dash|wheel|steer|interior|clearled|glass|caliper|disc|drum|reflector)/i;
 const EXCLUDED_REAR_LIGHT_RE = /(?:head_?light|front_?light|reverse|indicator|amber|dash|wheel|steer|interior|clearled|glass|caliper|disc|drum|reflector)/i;
 
+/** A lamp cover's name, and the glass that is never one (windows) */
+const LAMP_COVER_NAME_RE = /(?:head|tail|front|rear)?_?(?:light|lamp)s?_?(?:glass|lens|cover)|lens/i;
+const LAMP_COVER_NOT_RE = /wind|screen|door|side_?glass|window|visor|mirror/i;
+
 const _flarePos = new THREE.Vector3();
 const _carFwd = new THREE.Vector3();
 const _camPos = new THREE.Vector3();
@@ -768,6 +1044,13 @@ interface BoostedMaterial {
   baseEmissive: THREE.Color;
   baseIntensity: number;
   hasOwnEmissiveMap: boolean;
+  /** Glows through the car's named lamp parts (`lensIslands`), dark when off */
+  islandMask?: boolean;
+  /** A named lens (`lensMaterials`), glowing at a lamp's own emissive map's strength */
+  namedLens?: boolean;
+  /** A named lens glass (`lensMaterials`): its opacity, and its opacity lit */
+  baseOpacity?: number;
+  litOpacity?: number;
 }
 
 interface ReplacedMaterialSlot {
@@ -829,6 +1112,11 @@ export class CarHeadlights {
   private readonly hasFront: boolean;
   /** 0 dark, 1 low beam, 2 high beam (a flash): what the front lamps last showed */
   private frontLevel: 0 | 1 | 2 = 0;
+  /** What the lenses last showed: the beam's level, or 3 for the lamps lit with no beam (`setLensesLit`) */
+  private lensLevel: 0 | 1 | 2 | 3 = 0;
+  /** The lamps lit with no beam (the showroom), and whether the rear lenses last glowed */
+  private lensesLit = false;
+  private rearGlow = false;
   /** Where each SpotLight aims on low beam and on high beam (chassis space) */
   private readonly lowAims: THREE.Vector3[] = [];
   private readonly highAims: THREE.Vector3[] = [];
@@ -1216,10 +1504,20 @@ export class CarHeadlights {
         : null;
     const derivedFrontLamps: LampPlacement[] = [];
     const derivedRearLamps: LampPlacement[] = [];
+    // The lamp meshes' boxes, and the tinted glass that may cover them (cleared below)
+    const lampBoxes: THREE.Box3[] = [];
+    const covers: { mat: THREE.MeshStandardMaterial; box: THREE.Box3; name: string }[] = [];
 
+    const lensNames = this.profile.lensMaterials?.map((n) => n.toLowerCase()) ?? null;
+    const isNamedLens = (m: THREE.MeshStandardMaterial, obj: THREE.Object3D): boolean => {
+      if (!lensNames) return false;
+      const kn5 = (m.userData.kn5 as unknown[] | undefined) ?? [];
+      return [m.name, obj.name, ...kn5].some((n) => typeof n === "string" && lensNames.includes(n.toLowerCase()));
+    };
     const acquireClone = (
       m: THREE.MeshStandardMaterial,
       side: "front" | "rear",
+      namedLens = false,
     ): THREE.MeshStandardMaterial => {
       const map = side === "front" ? this.frontCloneByOriginal : this.rearCloneByOriginal;
       let clone = map.get(m);
@@ -1231,22 +1529,28 @@ export class CarHeadlights {
         // lenses from these (car-far-lod.ts)
         const lit = hasOwnEmissiveMap ? 0xffffff : side === "front" ? this.profile.color : 0xff1e12;
         clone.userData = { ...m.userData, __headlightClone: true, __lampSide: side, __lampLit: lit };
-        // Reuse the diffuse map as an emissive mask once at clone time when the material has no emissiveMap and starts
-        // dark: textured light housings keep black bezels unlit without triggering per-frame shader recompiles.
-        if (!hasOwnEmissiveMap && clone.map && m.emissiveIntensity === 0) {
-          clone.emissiveMap = clone.map;
+        // A mask from the colour texture once at clone time when the material has no emissiveMap and starts dark (no
+        // per-frame shader rebuilds). A headlight's: only its bright, near-white texels (lamp-lens-mask.ts); the whole
+        // texture lit the housing too, one flat white shape. A tail lamp keeps the whole texture (its lens is the red)
+        if (!hasOwnEmissiveMap && clone.map && (m.emissiveIntensity === 0 || namedLens)) {
+          clone.emissiveMap = (side === "front" ? lensGlowMask(clone.map) : null) ?? clone.map;
         }
         map.set(m, clone);
         const list = side === "front" ? this.frontBoosted : this.rearBoosted;
+        // A thin lens glass glows too faintly (its light is drawn at its opacity): solid while lit
+        const thinGlass = namedLens && clone.transparent && clone.opacity < 0.6;
         list.push({
           mat: clone,
           baseEmissive: m.emissive.clone(),
           baseIntensity: m.emissiveIntensity,
           hasOwnEmissiveMap,
+          ...(namedLens ? { namedLens } : {}),
+          ...(thinGlass ? { baseOpacity: clone.opacity, litOpacity: 0.9 } : {}),
         });
       }
       return clone;
     };
+    const slotsBefore = this.replacedSlots.length;
 
     for (const child of kids) {
       if (child === this.group) continue;
@@ -1308,13 +1612,15 @@ export class CarHeadlights {
         }
 
         let nextArr: THREE.Material[] | null = null;
+        let lampMesh = false;
         for (let i = 0; i < mats.length; i++) {
           const m = mats[i];
           if (!(m instanceof THREE.MeshStandardMaterial) || m.userData.__headlightClone || m.userData.__extLightsClone) {
             continue;
           }
 
-          const explicitFront = !isStrictlyRear && (HEADLIGHT_MAT_RE.test(m.name) || HEADLIGHT_MAT_RE.test(obj.name));
+          const namedLens = !isStrictlyRear && isNamedLens(m, obj);
+          const explicitFront = namedLens || (!isStrictlyRear && (HEADLIGHT_MAT_RE.test(m.name) || HEADLIGHT_MAT_RE.test(obj.name)));
           const genericFront =
             !explicitFront &&
             isStrictlyFront &&
@@ -1340,9 +1646,15 @@ export class CarHeadlights {
 
           const side: "front" | "rear" | null =
             explicitFront || genericFront ? "front" : explicitRear || genericRear ? "rear" : null;
-          if (!side) continue;
+          if (!side) {
+            if (hasBox && m.transparent && m.opacity > LAMP_COVER_OPACITY && !m.userData.__lampCoverCleared) {
+              covers.push({ mat: m, box: _box.clone(), name: `${obj.name} ${m.name}` });
+            }
+            continue;
+          }
+          lampMesh = true;
 
-          const clone = acquireClone(m, side);
+          const clone = acquireClone(m, side, namedLens && side === "front");
           if (isArr) {
             const arr = nextArr ?? (nextArr = mats.slice());
             arr[i] = clone;
@@ -1353,7 +1665,48 @@ export class CarHeadlights {
           }
         }
         if (nextArr) obj.material = nextArr;
+        if (lampMesh && hasBox) lampBoxes.push(_box.clone());
       });
+    }
+
+    // The car's named lamp parts glow, and nothing else of the headlight (each front lamp material once)
+    const islands = this.profile.lensIslands;
+    if (islands && islands.length > 0) {
+      const sourcesByClone = new Map<THREE.MeshStandardMaterial, LampIslandSource[]>();
+      for (let i = slotsBefore; i < this.replacedSlots.length; i++) {
+        const slot = this.replacedSlots[i];
+        if (slot.clone.userData.__lampSide !== "front" || slot.clone.userData.__lampIslands) continue;
+        const list = sourcesByClone.get(slot.clone) ?? [];
+        list.push({ geometry: slot.mesh.geometry, materialIndex: slot.index });
+        sourcesByClone.set(slot.clone, list);
+      }
+      for (const [clone, sources] of sourcesByClone) {
+        clone.userData.__lampIslands = true;
+        const mask = lampIslandMask(sources, islands, clone.map ?? clone.emissiveMap);
+        if (!mask) continue;
+        clone.emissiveMap = mask;
+        clone.emissive.setHex(0x000000);
+        clone.emissiveIntensity = 0;
+        clone.userData.__lampLit = this.profile.color;
+        const b = this.frontBoosted.find((e) => e.mat === clone);
+        if (b) {
+          b.islandMask = true;
+          b.baseEmissive.setHex(0x000000);
+          b.baseIntensity = 0;
+        }
+      }
+    }
+
+    // Dark tinted glass over a lamp (a cover of the lamps alone: short, or named for them; never a window) is cleared
+    for (const c of covers) {
+      if (!lampBoxes.some((b) => b.intersectsBox(c.box))) continue;
+      if (LAMP_COVER_NOT_RE.test(c.name)) continue;
+      if (c.box.max.z - c.box.min.z > 1.2 && !LAMP_COVER_NAME_RE.test(c.name)) continue;
+      // Dark glass only: a red tail-lamp lens or a clear, patterned headlamp glass keeps its look
+      const col = c.mat.color;
+      if (Math.max(col.r, col.g, col.b) > 0.25) continue;
+      c.mat.opacity = LAMP_COVER_OPACITY;
+      c.mat.userData.__lampCoverCleared = true;
     }
 
     if (derivedFrontLamps.length > 0) {
@@ -1376,18 +1729,30 @@ export class CarHeadlights {
         for (const r of this.rearFlares) r.position.z = rearZ - 0.06;
       }
     }
-    if (this.frontLevel > 0) this.applyFrontBoost(this.frontLevel);
-    if (this.rearActive) this.applyRearBoost(true, this.braking);
+    if (this.lensLevel > 0) this.applyFrontBoost(this.lensLevel === 3 ? 1 : this.lensLevel, this.lensLevel === 3);
+    if (this.rearGlow) this.applyRearBoost(true, this.braking);
   }
 
-  private applyFrontBoost(level: 0 | 1 | 2): void {
+  private applyFrontBoost(level: 0 | 1 | 2, lensOnly = false): void {
     for (const b of this.frontBoosted) {
       if (level > 0) {
-        b.mat.emissive.setHex(b.hasOwnEmissiveMap ? 0xffffff : this.profile.color);
-        b.mat.emissiveIntensity = Math.max(b.baseIntensity, level === 2 ? LENS_GLOW_HIGH : LENS_GLOW_LOW);
+        b.mat.emissive.setHex(b.hasOwnEmissiveMap && !b.islandMask ? 0xffffff : this.profile.color);
+        const glow =
+          level === 2
+            ? LENS_GLOW_HIGH
+            : b.islandMask
+              ? LENS_GLOW_PARTS
+              : b.hasOwnEmissiveMap || b.namedLens
+                ? LENS_GLOW_OWN
+                : lensOnly
+                  ? LENS_GLOW_LIT
+                  : LENS_GLOW_LOW;
+        b.mat.emissiveIntensity = Math.max(b.baseIntensity, glow);
+        if (b.litOpacity !== undefined) b.mat.opacity = b.litOpacity;
       } else {
         b.mat.emissive.copy(b.baseEmissive);
         b.mat.emissiveIntensity = b.baseIntensity;
+        if (b.baseOpacity !== undefined) b.mat.opacity = b.baseOpacity;
       }
     }
   }
@@ -1432,20 +1797,27 @@ export class CarHeadlights {
         f.scale.setScalar((this.frontFlareBaseSizes[i] ?? this.profile.flareSizeM) * flareScale);
         f.visible = level > 0 && !hideFrontFlares;
       }
-      this.applyFrontBoost(level);
+    }
+    // (3: lit with no beam)
+    const lensLevel: 0 | 1 | 2 | 3 = level > 0 ? level : this.lensesLit && this.hasFront ? 3 : 0;
+    if (lensLevel !== this.lensLevel) {
+      this.lensLevel = lensLevel;
+      this.applyFrontBoost(lensLevel === 3 ? 1 : lensLevel, lensLevel === 3);
     }
     const lit = level > 0;
     const frontOpacity = level === 2 ? 1 : 0.9;
     const rearActive = on || braking;
+    const rearGlow = rearActive || (this.lensesLit && this.hasFront);
     const baseRearOpacity = braking ? 0.92 : 0.36;
-    if (rearActive !== this.rearActive || braking !== this.braking) {
+    if (rearActive !== this.rearActive || braking !== this.braking || rearGlow !== this.rearGlow) {
       this.rearActive = rearActive;
       this.braking = braking;
+      this.rearGlow = rearGlow;
       const scaleMult = braking ? 1.32 : 1.0;
       for (let i = 0; i < this.rearFlares.length; i++) {
         this.rearFlares[i].scale.setScalar(this.rearFlareBaseSizes[i] * scaleMult);
       }
-      this.applyRearBoost(rearActive, braking);
+      this.applyRearBoost(rearGlow, braking);
     }
     if (!lit) {
       this.frontMat.opacity = 0;
@@ -1556,6 +1928,15 @@ export class CarHeadlights {
     out.range = p.distanceM * (high ? HIGH_BEAM_REACH : 1);
     out.lowBeam = !high;
     return true;
+  }
+
+  /**
+   * The lamps lit with no beam: the front and rear lenses glow as with the lights on, but no light reaches the road and
+   * no flare shows (the showroom's car, standing with its lights on). A car with no headlights (an F1 car) stays dark.
+   * Takes effect at the next `setEnabled`
+   */
+  setLensesLit(on: boolean): void {
+    this.lensesLit = on;
   }
 
   /**

@@ -134,8 +134,14 @@
     "chaparralMore": "3D-Modell von {model}, LoDs von {lods}, Skins von {skins}, Physik von {physics}, Konfiguration von {config}, Sound von {sound}",
     "f12007Work": "Modelle, Lackierungen, Sound und Physik der elf Formel-1-Autos von 2007 von <a>{author}</a>",
     "m6Work": "Modell, Lackierungen, Sound und Physik des {car} von {author}",
+    "orecaMore": "Basis-3D-Modell von {model}, 3D-Teile von {parts}, Überarbeitung von {rework}, Aerodynamik und Daten von {data}, Reifendaten von {tyres}",
+    "engineDataBy": "Motor-, Leistungs- und Elektronikdaten von {name}",
+    "reworkWork": "Überarbeitetes Modell, Lackierungen, Sound und Physik des {car} von {author}",
     "madeWith": "Entstanden mit {name}",
     "dashBy": "Dash-Display von {name}",
+    "gearboxBy": "Motorradgetriebe von {name}",
+    "workSoundDataAnimations": "{car} von {author}, Sound und Physikdaten von {by1} und {by2}, Animationen von {animations}",
+    "workDataSoundLiveries": "Der {car} von {author}, seine Physikdaten von {data}, sein Sound von {sound} und seine Lackierungen von {liveries}",
     "lianaWork": "Physik aus „<t>{title}</t>“ (<s>{site}</s>) von <a>{author}</a>",
     "sceneryTitle": "Streckenumgebung (RISE Motordrome)",
     "sceneryNote": "Vereinfacht, Texturen neu kodiert, an den Baum-, Busch- und Hubschrauberplätzen der Strecke platziert. Die Tribünen und andere Props stammen vom Projekt selbst.",
@@ -1321,7 +1327,10 @@
     "folderNote": "Pakete im Mods-Ordner neben dem Spiel stehen hier ebenfalls. Um eines zu entfernen, lösche seinen Ordner.",
     "launcherFolderNote": "Pakete in deinem Mods-Ordner stehen hier ebenfalls. Lege den Ordner eines Pakets dort ab, um es hinzuzufügen, und lösche ihn, um das Paket zu entfernen.",
     "openFolder": "Ordner öffnen",
-    "openFailed": "Der Ordner konnte nicht geöffnet werden:"
+    "openFailed": "Der Ordner konnte nicht geöffnet werden:",
+    "test": "Testen",
+    "testNamed": "{name} testen",
+    "testCommand": "Um ein Paket aus diesem Ordner zu testen, führe im Repository <code>{command}</code> aus."
   },
   "modConvert": {
     "title": "Aus einem anderen Spiel konvertieren",
@@ -1418,7 +1427,12 @@
     "errorGone": "Dieser Ordner ist nicht mehr im Importordner.",
     "errorNoItem": "Diese Strecke oder dieses Auto ist nicht mehr da: Aktualisiere die Liste.",
     "errorScanning": "Der Launcher schaut noch hinein: Versuche es gleich noch einmal.",
-    "noSession": "Konvertieren geht nur im Spielfenster, das der Launcher geöffnet hat. Öffne das Spiel über den Launcher: Starte ihn erneut oder nutze die Adresse, die er beim Start ausgegeben hat."
+    "noSession": "Konvertieren geht nur im Spielfenster, das der Launcher geöffnet hat. Öffne das Spiel über den Launcher: Starte ihn erneut oder nutze die Adresse, die er beim Start ausgegeben hat.",
+    "testing": "{name} wird getestet…",
+    "testingHint": "Seine Autos werden gefahren und seine Strecken von der KI umrundet, so wie die des Spiels geprüft werden: etwa eine Minute pro Stück.",
+    "tested": "{name} besteht die Prüfungen.",
+    "testFailed": "{name} besteht die Prüfungen nicht:",
+    "testFound": "Was der Test ergeben hat:"
   },
   "browserAdvice": {
     "softwareTitle": "Das Spiel wird auf der CPU gezeichnet",
@@ -1437,6 +1451,8 @@
     "gotIt": "Verstanden"
   },
   "showroom": {
+    "openPanels": "Türen öffnen",
+    "closePanels": "Türen schließen",
     "back": "Zurück",
     "done": "Fertig",
     "actions": "Showroom-Aktionen",

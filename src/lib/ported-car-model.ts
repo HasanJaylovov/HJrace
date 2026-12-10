@@ -12,7 +12,8 @@ import type { PortedSkin, SimCarRig } from "@/lib/car-builder-2026";
 import type { Lc26ModelInstance } from "@/lib/lc26-car-model";
 import { installTyreDeformation, type TyreDeformationHandle } from "@/lib/render/tyre-deformation";
 import type { GtTyreBrand } from "@/lib/render/gt-tyre-sidewall";
-import { cleanPortedCarMaterial, sharpenCarMaps } from "@/lib/render/ported-car-materials";
+import { CABIN_TRIM_KEY, cleanPortedCarMaterial, sharpenCarMaps } from "@/lib/render/ported-car-materials";
+import { liftCabinTrim } from "@/lib/render/cabin-albedo-floor";
 import { hasBrakeDisc, installBrakeGlow, type BrakeGlow } from "@/lib/render/brake-glow";
 import { markPerCarCopy } from "@/lib/render/car-pool-source";
 import {
@@ -406,6 +407,9 @@ export function loadTemplate(url: string): Promise<THREE.Group | null> {
           mesh.castShadow = !allTransparent;
           mesh.receiveShadow = true;
         });
+        // An AC port's cabin trim darker than any real material, raised to real black (measured where its meshes
+        // cover its texture, before the merges below)
+        liftCabinTrim(scene, (m) => m.userData[CABIN_TRIM_KEY] === true);
         alignWheelAxles(scene);
         // Merge static same-material meshes under BODY and STEER once on the template (e.g. bmw-m4-gt3 217 -> ~18 body draws)
         const car = portedCarRoot(scene);

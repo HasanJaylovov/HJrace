@@ -18,6 +18,7 @@ import { VW_SCIROCCO_PROFILE_CAR, createVwSciroccoSim } from '../../src/lib/sim/
 import type { F12026CarSim } from '../../src/lib/sim/f12026-car/F12026CarSim';
 import { loadGlbGeometry } from '../lib/glb-geometry';
 import { createFlatTestTrack } from '../lib/flat-track';
+import { absAgainstThreshold, brakeAsTheAi } from '../lib/skilled-driver';
 import { downshiftThenThrottle, measureDownshift, measureUpshift } from '../lib/upshift-test';
 import { wetnessFromWater } from '../../src/lib/sim/wet-tyres';
 import { SIM_REALISM_FLAGS } from '../../src/lib/sim/sim-realism';
@@ -119,14 +120,16 @@ console.log('\n== Straight line (flat ground, sea level)');
   check('0-100 km/h 7.4–9.0 s', t100 > 7.4 && t100 < 9.0, `${fmt(t100)} s`);
   check('Top speed 200–212 km/h', vmax > 200 && vmax < 212, `${fmt(vmax, 1)} km/h`);
 
-  // A stamp on the pedal with the semi-pro ABS (the AI's)
+  // A stop on the AI's ABS (the autopilot's semi-pro table): the player's semi-pro ABS is a driver aid on a car
+  // without factory ABS and stops longer by design (checked below)
   const sim = createVwSciroccoSim(createFlatTestTrack(30_000, 3000));
   sim.assistPreset = 'semi_pro';
   sim.teleportToDistance(1000, 100 / 3.6);
+  brakeAsTheAi(sim);
   let peakG = 0;
   const s0 = sim.sMeters;
   for (let t = 0; t < 10 && sim.telemetry.speedKmh > 1; t += 1 / 120) {
-    sim.step(1 / 120, { brake: 1 });
+    sim.step(1 / 120, {});
     peakG = Math.max(peakG, -sim.telemetry.longitudinalG);
   }
   const dist = sim.sMeters - s0;
@@ -141,6 +144,9 @@ console.log('\n== Straight line (flat ground, sea level)');
     planned += (v * 0.05) / decel;
   }
   check('Braking line plans 100→0 km/h 0–15 % longer', planned >= dist && planned < dist * 1.15, `${fmt(planned, 1)} m planned vs ${fmt(dist, 1)} m stopped`);
+  const aid = absAgainstThreshold(() => createVwSciroccoSim(createFlatTestTrack(30_000, 3000)), 'semi_pro', 150, 50);
+  check("The player's semi-pro ABS: lock-free, straight, never shorter than threshold braking", aid.ratio > 0.995 && aid.absLock < 0.5 && aid.absSlipDeg < 3,
+    `150→50 km/h warm: ${fmt(aid.absM, 1)} m vs ${fmt(aid.thresholdM, 1)} m threshold (+${fmt((aid.ratio - 1) * 100, 1)} %), max lock ${fmt(aid.absLock)}, ${fmt(aid.absSlipDeg, 1)}°`);
 }
 
 console.log('\n== Cornering (flat, steer ramp at constant speed)');

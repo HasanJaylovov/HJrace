@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Pass } from "postprocessing";
-import { anyCarById, OPEN_CAR_IDS, type CarId } from "@/lib/cars/car-registry";
+import { anyCarById, OPEN_CAR_IDS, OPEN_WHEEL_CLASSES, type CarId } from "@/lib/cars/car-registry";
 import type { GraphicsQuality } from "@/lib/settings/player-settings";
 import { DETAIL_LAYER } from "@/lib/render/layers";
 import type { FxUniforms, WindscreenGpu } from "@/lib/render/effects-gpu";
@@ -186,6 +186,9 @@ const WIPER_OVERRIDES: Partial<Record<CarId, WiperSpec>> = {
   // The Mk2 Scirocco's one long blade
   "vw-scirocco-gtx": { pivots: [[0.42, -0.04]], inner: 0.15, outer: 1.02, parkDeg: 6, sweepDeg: 140 },
   "porsche-934-rsr": TWIN_WIPERS,
+  // One blade from the foot of the screen's outer edge on the driver's side, parked standing by the pillar and sweeping
+  // down across the driver's view, as the model's own (its wiper animation); written for a driver on the right
+  "copa-montana": { pivots: [[0.02, 0.1]], inner: 0.15, outer: 0.58, parkDeg: 65, sweepDeg: -75, modelWiper: true },
   // The model's own blade lies along the foot of the screen where this one parks
   "lc-lmdh": { ...SINGLE_WIPER, modelWiper: true },
 };
@@ -193,7 +196,7 @@ const WIPER_OVERRIDES: Partial<Record<CarId, WiperSpec>> = {
 /** The car's wipers (null: none, as an open car has none) */
 export function wiperSpecFor(carId: CarId): WiperSpec | null {
   const def = anyCarById(carId);
-  if (!def || def.classId === "f1" || OPEN_CAR_IDS.has(carId)) return null;
+  if (!def || OPEN_WHEEL_CLASSES.has(def.classId) || OPEN_CAR_IDS.has(carId)) return null;
   return WIPER_OVERRIDES[carId] ?? (def.classId === "road" ? TWIN_WIPERS : SINGLE_WIPER);
 }
 

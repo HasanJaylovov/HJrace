@@ -23,6 +23,7 @@ import { wetnessFromWater } from '../../src/lib/sim/wet-tyres';
 import { SIM_REALISM_FLAGS } from '../../src/lib/sim/sim-realism';
 import { loadGlbGeometry } from '../lib/glb-geometry';
 import { createFlatTestTrack } from '../lib/flat-track';
+import { absAgainstThreshold, brakeAsTheAi } from '../lib/skilled-driver';
 import { measureDownshift, measureUpshift } from '../lib/upshift-test';
 import { hasFile, noteSkip } from '../lib/hosted-files';
 import { readFileSync } from 'node:fs';
@@ -175,16 +176,18 @@ console.log('\n== Straight line through the adapter');
 
 console.log('\n== Braking through the adapter');
 {
-  const stop = (preset: 'pro' | 'semi_pro') => {
+  /** A full pedal on Pro, or the AI's stop (the autopilot on its own semi-pro ABS) */
+  const stop = (driver: 'pro' | 'ai') => {
     const sim = createBmwM1ProcarSim(pad);
-    sim.assistPreset = preset;
+    sim.assistPreset = driver === 'ai' ? 'semi_pro' : 'pro';
     sim.teleportToDistance(1000, 200 / 3.6);
+    if (driver === 'ai') brakeAsTheAi(sim);
     const s0 = sim.sMeters;
     let lock = 0;
     let gAt150 = NaN;
     let gearAt150 = 0;
     for (let t = 0; t < 10 && sim.telemetry.speedKmh > 1; t += DT) {
-      sim.step(DT, { brake: 1 });
+      sim.step(DT, driver === 'ai' ? {} : { brake: 1 });
       if (sim.telemetry.speedKmh > 30) lock = Math.max(lock, -Math.min(...sim.telemetry.wheelSlipRatios));
       if (Number.isNaN(gAt150) && sim.telemetry.speedKmh < 150) {
         gAt150 = -sim.telemetry.longitudinalG;
@@ -194,7 +197,9 @@ console.log('\n== Braking through the adapter');
     return { dist: sim.sMeters - s0, lock, gAt150, gearAt150 };
   };
   const raw = stop('pro');
-  const abs = stop('semi_pro');
+  // The car's ABS stop is the AI's: the player's semi-pro ABS is a driver aid on a car without factory ABS and stops
+  // longer by design (checked below)
+  const abs = stop('ai');
   // 2700 Nm, 66 % front [spec brakes.ini]: 18.3 kN at the road, 1780 Nm on each front wheel. Under 1.5 g a front tyre
   // carries ≈ 3.9 kN, where the slick's μ (1.46 at FZ0 2962 N, falling with load, × 1.06 on the brakes [spec DX_REF,
   // LS_EXPX, BRAKE_DX_MOD]) gives ≈ 5.6 kN, under the 6.0 kN the brake asks of it: a mid-engined car on a front-heavy
@@ -208,8 +213,11 @@ console.log('\n== Braking through the adapter');
   const resist = (v: number) => 0.5 * RHO * 0.52 * v * v + 0.012 * (MASS * 9.81 + 0.5 * RHO * 0.36 * v * v);
   let ideal = 0;
   for (let v = 200 / 3.6; v > 1; v -= 0.05) ideal += (v * 0.05) / ((fb + resist(v)) / (MASS + wheelsKg + engineKg(3)));
-  check('200→0 km/h with ABS 0–12 % longer than the brake torque and drag allow, shorter than locked', abs.dist > ideal && abs.dist < ideal * 1.12 && abs.dist < raw.dist,
+  check("200→0 km/h with ABS (the AI's) 0–12 % longer than the brake torque and drag allow, shorter than locked", abs.dist > ideal && abs.dist < ideal * 1.12 && abs.dist < raw.dist,
     `${fmt(abs.dist, 1)} m with ABS, ${fmt(raw.dist, 1)} m locked, ${fmt(ideal, 1)} m on the brake torque alone`);
+  const aid = absAgainstThreshold(() => createBmwM1ProcarSim(pad), 'semi_pro', 200, 60);
+  check("The player's semi-pro ABS: lock-free, straight, never shorter than threshold braking", aid.ratio > 0.995 && aid.absLock < 0.5 && aid.absSlipDeg < 3,
+    `200→60 km/h warm: ${fmt(aid.absM, 1)} m vs ${fmt(aid.thresholdM, 1)} m threshold (+${fmt((aid.ratio - 1) * 100, 1)} %), max lock ${fmt(aid.absLock)}, ${fmt(aid.absSlipDeg, 1)}°`);
 
   const pm = BMW_M1_PROCAR_PROFILE_CAR;
   let planned = 0;

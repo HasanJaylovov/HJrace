@@ -643,15 +643,19 @@ async function main(): Promise<void> {
       type Kind = { id: string; type?: string };
       const climbs = CHALLENGE_ROTATION.filter((c) => (listed as Kind[]).find((x) => x.id === c.race.trackId)?.type === 'hillclimb');
       check('challenge: no week is on a hill climb', climbs.length === 0, climbs.map((c) => c.trackId).join(', '));
-      check('challenge: every fourth week has no assists, also when the list starts again', CHALLENGE_ROTATION.length % 4 === 0 && CHALLENGE_ROTATION.every((c, i) => (c.assists === 'pro') === (i % 4 === 3)), String(CHALLENGE_ROTATION.length));
+      // The weeks as they come, through the list and twice round again (from 2027-W01, weekly-challenge.ts REPEAT_FROM)
+      const run = Array.from({ length: CHALLENGE_ROTATION.length * 3 }, (_, i) => challengeAt(monday + i * 7 * 86_400_000));
+      const notPro = run.filter((c, i) => (c.assists === 'pro') !== (i % 4 === 3)).map((c) => c.id);
+      check('challenge: every fourth week has no assists, also when the list goes round again', notPro.length === 0, notPro.slice(0, 3).join(', '));
       // A venue's layouts share the start of their id ("okayama", "okayama_piper")
       const venue = (id: string) => id.split('_')[0];
-      const twice = CHALLENGE_ROTATION.filter((c, i) => venue(c.trackId) === venue(CHALLENGE_ROTATION[(i + 1) % CHALLENGE_ROTATION.length].trackId));
-      check('challenge: no venue two weeks running', twice.length === 0, twice.map((c) => c.trackId).join(', '));
+      const twice = run.slice(1).filter((c, i) => venue(c.trackId) === venue(run[i].trackId)).map((c) => `${c.id} ${c.trackId}`);
+      check('challenge: no venue two weeks running, also when the list goes round again', twice.length === 0, twice.slice(0, 3).join(', '));
       const dunsfold = CHALLENGE_ROTATION.filter((c) => c.trackId === 'dunsfold');
       check('challenge: a Dunsfold week\'s races name no car', dunsfold.every((c) => c.race.car === undefined));
       const cars = new Set(CHALLENGE_ROTATION.map((c) => c.vehicle));
-      check('challenge: every car but the F1 team cars has its weeks', ['lc26', 'lc-lmdh', 'amg-gt3', 'mtr-496r', 'liana', 'nissan-r33-jgtc', 'nissan-r32-jtcc'].every((v) => cars.has(v as never)) && cars.size === 7, [...cars].join(', '));
+      const weekCars = ['lc26', 'lc25', 'lc-lmdh', 'audi-r8-hit', 'amg-gt3', 'mtr-496r', 'ligier-jsp4', 'copa-montana', 'liana', 'nissan-r33-jgtc', 'nissan-r32-jtcc'];
+      check('challenge: every car but the F1 team cars has its weeks', weekCars.every((v) => cars.has(v as never)) && cars.size === weekCars.length, [...cars].join(', '));
       check('challenge: a week\'s races are 3 to 14 laps (ten minutes or so on the shortest and the longest lap)', CHALLENGE_ROTATION.every((c) => c.race.laps >= 3 && c.race.laps <= 14), CHALLENGE_ROTATION.map((c) => c.race.laps).join(' '));
     }
     check('challenge: the next week is the next entry of the rotation', challengeAt(monday + 7 * 86_400_000).trackId === CHALLENGE_ROTATION[1].trackId && challengeAt(monday + 14 * 86_400_000).trackId === CHALLENGE_ROTATION[2].trackId);

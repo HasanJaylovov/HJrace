@@ -293,6 +293,8 @@ export interface PeerTelemetrySummary {
 }
 
 export interface RaceStandingEntry {
+  /** A multiplayer race: the car's peer id (a spectator follows it, a race director calls it) */
+  peerId?: string;
   driverCode: string;
   teamColorHex: string;
   isPlayer: boolean;
@@ -350,6 +352,8 @@ export type DnfReason =
 /** One line of the final classification */
 export interface RaceResultEntry {
   position: number;
+  /** The racer's id: a multiplayer peer id (results-export.ts ties its laps and race control calls to it) */
+  id?: string;
   driverCode: string;
   name: string;
   teamColorHex: string;
@@ -452,6 +456,34 @@ export interface RaceStatus {
   lappedAhead?: string;
   /** Virtual Safety Car state when deployed or ending */
   vsc?: { phase: 'deployed' | 'ending'; deltaS: number; graceS: number; speedKmh: number };
+  /**
+   * A private room's race: the flag its race director showed over the whole race (race-flags.ts), as the player's car
+   * is under it. Absent under green (shown a few seconds after a green)
+   */
+  raceFlag?: {
+    kind: 'green' | 'fcy' | 'vsc' | 'red' | 'chequered';
+    /** Green is called: it comes in `greenInS` (s), the rules hold until then */
+    ending?: boolean;
+    greenInS?: number;
+    /** Full-course yellow or red flag: the speed limit (km/h) */
+    limitKmh?: number;
+    /** Early chequered flag: the race's laps now */
+    laps?: number;
+    /** Virtual safety car: the live delta (s; negative: too fast) */
+    deltaS?: number;
+    /** The speed to hold here (km/h) */
+    targetKmh?: number;
+    /** Time left before speeding counts (s) */
+    graceS?: number;
+    /** Too fast now */
+    speeding?: boolean;
+  };
+  /** A drive-through or stop-go the race director gave the player, still to serve (the first, and how many more) */
+  toServe?: { kind: 'drive_through' | 'stop_go'; seconds?: number; lapsLeft: number; more?: number };
+  /** Watching the race, not in it (a spectator, or a room's host running it from outside): no player in the field */
+  spectating?: boolean;
+  /** A multiplayer race: the race time now (s from lights out) */
+  raceTimeS?: number;
   /** A place the player owes back after passing under yellow: to whom, and the time left to give it back */
   giveBack?: { code: string; double: boolean; remainingS: number; progress: number };
   /** The player's car damage (absent: none, or damage off) */
@@ -1002,8 +1034,8 @@ export type LiveTunerPatch = Partial<
 
 /**
  * Player car: the LC26 model (F1Physics2026), the 6-DOF f12026-car, or the Mercedes-AMG GT3, the Suzuki Liana, the
- * MTRacing 496R, the LC-LMDH, the Pagani Zonda C12R, the classic Nissans, the BMW M1 Procar, the VW Scirocco, the two
- * Chaparral 2Ds and the others on the same vehicle model
+ * MTRacing 496R, the LC-LMDH, the Pagani Zonda C12R, the Ligier JS P4, the classic Nissans, the BMW M1 Procar, the VW
+ * Scirocco, the two Chaparral 2Ds, the Mazda MX-5 NE GT4 and the others on the same vehicle model
  */
 export type VehicleModelId =
   | "lc26"
@@ -1020,9 +1052,21 @@ export type VehicleModelId =
   | "chaparral-2d"
   | "chaparral-2d-67"
   | "porsche-934-rsr"
+  | "copa-montana"
   | "f1-2007"
+  | "cat04"
   | "bmw-m6-gt3"
+  | "mx5-gt4"
+  | "aston-vantage-gte"
+  | "porsche-911-rsr"
+  | "ferrari-488-gte"
+  | "nissan-gtr-gt1"
+  | "lc-gt3"
   | "zonda-c12r"
+  | "ligier-jsp4"
+  | "audi-r8-hit"
+  | "oreca-07"
+  | "vanwall-680"
   | "ka100";
 
 /** Typed as a Record over VehicleModelId so adding a car fails to compile until it is listed here */
@@ -1041,9 +1085,21 @@ const VEHICLE_MODEL_ID_SET: Record<VehicleModelId, true> = {
   "chaparral-2d": true,
   "chaparral-2d-67": true,
   "porsche-934-rsr": true,
+  "copa-montana": true,
   "f1-2007": true,
+  cat04: true,
   "bmw-m6-gt3": true,
+  "mx5-gt4": true,
+  "aston-vantage-gte": true,
+  "porsche-911-rsr": true,
+  "ferrari-488-gte": true,
+  "nissan-gtr-gt1": true,
+  "lc-gt3": true,
   "zonda-c12r": true,
+  "ligier-jsp4": true,
+  "audi-r8-hit": true,
+  "oreca-07": true,
+  "vanwall-680": true,
   ka100: true,
 };
 

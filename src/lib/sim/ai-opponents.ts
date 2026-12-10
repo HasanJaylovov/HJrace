@@ -15,7 +15,7 @@ import { LC25_CAR_CONFIG } from '@/lib/sim/f12025-car/Lc25Config';
 import { createTrackSampleBuffer, DEFAULT_TRACK_ID, planCheckFor, type BuiltTrackData } from '@/lib/track-data';
 import { resolveCarToCarObbCollision, type RigidBodyCollisionCar } from '@/lib/sim/track-evolution';
 import { TrackEnvironment } from '@/lib/sim/track-environment';
-import { AI_PIT_MOVE_OVER_M, AI_PIT_TAKEOVER_BEFORE_M, AiPitRun, ownStopWanted, pitBoxIndex, plannedStopLaps, type AiPitOrder } from '@/lib/sim/pit/ai-pit';
+import { AI_PIT_MOVE_OVER_M, AI_PIT_TAKEOVER_BEFORE_M, AiPitRun, lanePassesLine, ownStopWanted, pitBoxIndex, plannedStopLaps, type AiPitOrder } from '@/lib/sim/pit/ai-pit';
 import { repairS } from '@/lib/sim/pit/pit-stop';
 import { AiWeatherTyres } from '@/lib/sim/pit/ai-weather-tyres';
 import type { PitLaneModel } from '@/lib/sim/pit/pit-lane';
@@ -98,17 +98,29 @@ import type { AiGridOrder, PlayerGridSlot } from '@/lib/sim/race-setup';
 import type { AiRace, FieldCarRestorePose, RaceDriverLabel } from '@/lib/sim/ai-race';
 import { F12026_CAR_CONFIG } from '@/lib/sim/f12026-car/F12026CarConfig';
 import { AMG_GT3_CONFIG } from '@/lib/sim/gt3/AmgGt3Config';
+import { LC_GT3_CONFIG } from '@/lib/sim/gt3/LcGt3Config';
 import { BMW_M6_GT3_CONFIG } from '@/lib/sim/gt3/BmwM6Gt3Config';
+import { MX5_GT4_CONFIG } from '@/lib/sim/gt3/Mx5Gt4Config';
+import { ASTON_VANTAGE_GTE_CONFIG } from '@/lib/sim/gt3/AstonVantageGteConfig';
+import { PORSCHE_911_RSR_CONFIG } from '@/lib/sim/gt3/Porsche911RsrConfig';
+import { FERRARI_488_GTE_CONFIG } from '@/lib/sim/gt3/Ferrari488GteConfig';
+import { NISSAN_GTR_GT1_CONFIG } from '@/lib/sim/gt3/NissanGtrGt1Config';
 import { SUZUKI_LIANA_CONFIG } from '@/lib/sim/road/SuzukiLianaConfig';
 import { MTR_496R_CONFIG } from '@/lib/sim/proto/Mtr496rConfig';
 import { ZONDA_C12R_CONFIG } from '@/lib/sim/proto/ZondaC12rConfig';
+import { LIGIER_JSP4_CONFIG } from '@/lib/sim/proto/LigierJsp4Config';
+import { AUDI_R8_HIT_CONFIG } from '@/lib/sim/proto/AudiR8HitConfig';
+import { ORECA_07_CONFIG } from '@/lib/sim/proto/Oreca07Config';
+import { VANWALL_680_CONFIG } from '@/lib/sim/proto/Vanwall680Config';
 import { LC_LMDH_CONFIG } from '@/lib/sim/proto/LcLmdhConfig';
 import { NISSAN_R33_CONFIG } from '@/lib/sim/classic/NissanR33Config';
 import { NISSAN_R32_CONFIG } from '@/lib/sim/classic/NissanR32Config';
 import { BMW_M1_PROCAR_CONFIG } from '@/lib/sim/classic/BmwM1ProcarConfig';
 import { CHAPARRAL_2D_67_CONFIG, CHAPARRAL_2D_CONFIG } from '@/lib/sim/classic/Chaparral2dConfig';
 import { PORSCHE_934_RSR_CONFIG } from '@/lib/sim/classic/Porsche934RsrConfig';
+import { COPA_MONTANA_CONFIG } from '@/lib/sim/stock/CopaMontanaConfig';
 import { F12007_CONFIG } from '@/lib/sim/f1-2007/F12007Config';
+import { CAT04_CONFIG } from '@/lib/sim/fs/Cat04Config';
 import { KA100_KART_CONFIG } from '@/lib/sim/kart/Ka100Config';
 import { VW_SCIROCCO_CONFIG } from '@/lib/sim/road/VwSciroccoConfig';
 import { LC26_TUNED_CONFIG } from '@/lib/sim/f12026-car/Lc26Tune';
@@ -438,6 +450,18 @@ const PATH_SPREAD_MS = 1;
 const PATH_SPREAD_LAT_MS = 0.25;
 /** How long a car's tracker takes to bring it onto the path it aims for (s) */
 const PATH_TRACK_LAG_S = 0.35;
+/** The most steps the path check ever walks, and how far up and down the road it looks (m) */
+const MAX_PATH_STEPS = 64;
+const PATH_AHEAD_M = 60;
+const PATH_BEHIND_M = 30;
+/** How far the traffic rules look up and down the road at the least (m): past this nothing below can fire */
+const TRAFFIC_AHEAD_M = 90;
+const TRAFFIC_BEHIND_M = 110;
+/** exp(-t / PATH_TRACK_LAG_S) at step k, worked out once (index k - 1) */
+const PATH_DECAY = new Float64Array(MAX_PATH_STEPS);
+for (let k = 1; k <= MAX_PATH_STEPS; k++) PATH_DECAY[k - 1] = Math.exp(-(k * PATH_STEP_S) / PATH_TRACK_LAG_S);
+/** The leader first: planTraffic's order, named so the sort makes no closure each tick */
+const byDistDesc = (a: FieldCar, b: FieldCar): number => b.distM - a.distM;
 /** Rate at which an AI moves off / back onto its line (m/s) */
 const BIAS_RATE_MS = 2.2;
 /** ... and out of the tow to pass (m/s): a quick move, made with the speed the tow gave */
@@ -456,7 +480,7 @@ const MISTAKE_APEX_SCALE = 1.06;
  * `towLossMs2`: the braking our car has lost in that car's tow (`SimulatorCar.towBrakeLossMs2`), off both: in the wake
  * it has that much less drag to stop on, and counting on clean air's it ran into the gearbox ahead under braking
  */
-function followCapMs(
+export function followCapMs(
   ahead: SimulatorCar,
   gapM: number,
   rc: RacecraftParams = DEFAULT_RACECRAFT,
@@ -763,6 +787,9 @@ interface FieldCar {
   /** Race distance covered (m); negative on the grid behind the line */
   readonly distM: number;
   prevS: number;
+  /** Its place in `cars`, and its place in this tick's cars-by-lap-distance (`precomputeTrafficTick`) */
+  fieldIndex: number;
+  tickSlot: number;
   biasM: number;
   /** The offset from the line this car last chose to move to, and how fast (the path check of the cars behind reads it) */
   biasTargetM: number;
@@ -1039,9 +1066,18 @@ const REMOTE_RESTITUTION = 0.1;
 function remoteContactMass(vehicle: VehicleModelId | undefined): [number, number] {
   if (vehicle === 'amg-gt3') return [AMG_GT3_CONFIG.chassis.totalMassKg, AMG_GT3_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'bmw-m6-gt3') return [BMW_M6_GT3_CONFIG.chassis.totalMassKg, BMW_M6_GT3_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'mx5-gt4') return [MX5_GT4_CONFIG.chassis.totalMassKg, MX5_GT4_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'aston-vantage-gte') return [ASTON_VANTAGE_GTE_CONFIG.chassis.totalMassKg, ASTON_VANTAGE_GTE_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'porsche-911-rsr') return [PORSCHE_911_RSR_CONFIG.chassis.totalMassKg, PORSCHE_911_RSR_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'ferrari-488-gte') return [FERRARI_488_GTE_CONFIG.chassis.totalMassKg, FERRARI_488_GTE_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'nissan-gtr-gt1') return [NISSAN_GTR_GT1_CONFIG.chassis.totalMassKg, NISSAN_GTR_GT1_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'liana') return [SUZUKI_LIANA_CONFIG.chassis.totalMassKg, SUZUKI_LIANA_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'mtr-496r') return [MTR_496R_CONFIG.chassis.totalMassKg, MTR_496R_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'zonda-c12r') return [ZONDA_C12R_CONFIG.chassis.totalMassKg, ZONDA_C12R_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'ligier-jsp4') return [LIGIER_JSP4_CONFIG.chassis.totalMassKg, LIGIER_JSP4_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'audi-r8-hit') return [AUDI_R8_HIT_CONFIG.chassis.totalMassKg, AUDI_R8_HIT_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'oreca-07') return [ORECA_07_CONFIG.chassis.totalMassKg, ORECA_07_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'vanwall-680') return [VANWALL_680_CONFIG.chassis.totalMassKg, VANWALL_680_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'lc-lmdh') return [LC_LMDH_CONFIG.chassis.totalMassKg, LC_LMDH_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'nissan-r33-jgtc') return [NISSAN_R33_CONFIG.chassis.totalMassKg, NISSAN_R33_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'nissan-r32-jtcc') return [NISSAN_R32_CONFIG.chassis.totalMassKg, NISSAN_R32_CONFIG.chassis.inertia.yaw];
@@ -1050,7 +1086,9 @@ function remoteContactMass(vehicle: VehicleModelId | undefined): [number, number
   if (vehicle === 'chaparral-2d') return [CHAPARRAL_2D_CONFIG.chassis.totalMassKg, CHAPARRAL_2D_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'chaparral-2d-67') return [CHAPARRAL_2D_67_CONFIG.chassis.totalMassKg, CHAPARRAL_2D_67_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'porsche-934-rsr') return [PORSCHE_934_RSR_CONFIG.chassis.totalMassKg, PORSCHE_934_RSR_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'copa-montana') return [COPA_MONTANA_CONFIG.chassis.totalMassKg, COPA_MONTANA_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'f1-2007') return [F12007_CONFIG.chassis.totalMassKg, F12007_CONFIG.chassis.inertia.yaw];
+  if (vehicle === 'cat04') return [CAT04_CONFIG.chassis.totalMassKg, CAT04_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'ka100') return [KA100_KART_CONFIG.chassis.totalMassKg, KA100_KART_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'f12026-car') return [F12026_CAR_CONFIG.chassis.totalMassKg, F12026_CAR_CONFIG.chassis.inertia.yaw];
   if (vehicle === 'lc25') return [LC25_CAR_CONFIG.chassis.totalMassKg, LC25_CAR_CONFIG.chassis.inertia.yaw];
@@ -1062,10 +1100,20 @@ const MODEL_CONFIGS: Readonly<Record<VehicleModelId, CarPhysicsConfig>> = {
   lc26: LC26_TUNED_CONFIG,
   'f12026-car': F12026_CAR_CONFIG,
   'amg-gt3': AMG_GT3_CONFIG,
+  'lc-gt3': LC_GT3_CONFIG,
   'bmw-m6-gt3': BMW_M6_GT3_CONFIG,
+  'mx5-gt4': MX5_GT4_CONFIG,
+  'aston-vantage-gte': ASTON_VANTAGE_GTE_CONFIG,
+  'porsche-911-rsr': PORSCHE_911_RSR_CONFIG,
+  'ferrari-488-gte': FERRARI_488_GTE_CONFIG,
+  'nissan-gtr-gt1': NISSAN_GTR_GT1_CONFIG,
   liana: SUZUKI_LIANA_CONFIG,
   'mtr-496r': MTR_496R_CONFIG,
   'zonda-c12r': ZONDA_C12R_CONFIG,
+  'ligier-jsp4': LIGIER_JSP4_CONFIG,
+  'audi-r8-hit': AUDI_R8_HIT_CONFIG,
+  'oreca-07': ORECA_07_CONFIG,
+  'vanwall-680': VANWALL_680_CONFIG,
   'lc-lmdh': LC_LMDH_CONFIG,
   'nissan-r33-jgtc': NISSAN_R33_CONFIG,
   'nissan-r32-jtcc': NISSAN_R32_CONFIG,
@@ -1074,8 +1122,10 @@ const MODEL_CONFIGS: Readonly<Record<VehicleModelId, CarPhysicsConfig>> = {
   'chaparral-2d': CHAPARRAL_2D_CONFIG,
   'chaparral-2d-67': CHAPARRAL_2D_67_CONFIG,
   'porsche-934-rsr': PORSCHE_934_RSR_CONFIG,
+  'copa-montana': COPA_MONTANA_CONFIG,
   lc25: LC25_CAR_CONFIG,
   'f1-2007': F12007_CONFIG,
+  cat04: CAT04_CONFIG,
   ka100: KA100_KART_CONFIG,
 };
 const _remoteBoxes = new Map<VehicleModelId, ContactBox>();
@@ -1821,8 +1871,9 @@ export class AiOpponentField implements AiRace {
   }
 
   /**
-   * The room race's clock before each update: its race time (s), whether anyone took the flag, and a timed race's lap
-   * count once its time is up (the room race's own, race-session.ts `lapsToRun`; null before and in a race over laps)
+   * The room race's clock before each update: its race time (s), whether anyone took the flag, and the laps the race
+   * ends at once that is fixed short of its own: a timed race's count once its time is up, an early chequered flag's
+   * (race-session.ts `endLaps`; null while neither)
    */
   public setRoomClock(raceTimeS: number, flagOut: boolean, finalLaps: number | null = null): void {
     if (!this.room) return;
@@ -1859,7 +1910,8 @@ export class AiOpponentField implements AiRace {
    */
   private lapsToRunNow(): number {
     const limitS = this.timeLimitS;
-    if (limitS === null) return this.raceLaps;
+    // (a room's race over laps ends sooner under an early chequered flag)
+    if (limitS === null) return Math.min(this.raceLaps, this.room?.finalLaps ?? Infinity);
     if (this.room) return this.room.finalLaps ?? TIMED_RACE_MAX_LAPS;
     if (this.phase === 'lights' || this.raceTimeS < limitS) {
       this.finalLaps = null;
@@ -2065,6 +2117,8 @@ export class AiOpponentField implements AiRace {
       launchReactS: 0,
       rollingGreenAtS: 0,
       prevS: 0,
+      fieldIndex: 0,
+      tickSlot: -1,
       biasM: 0,
       biasTargetM: 0,
       biasRateMs: 0,
@@ -2644,6 +2698,151 @@ export class AiOpponentField implements AiRace {
   };
   private readonly trafficOrderBuf: FieldCar[] = [];
 
+  // -------------------------------------------------------------------------------------------
+  // What every car's traffic rules read, worked out once a tick (`precomputeTrafficTick`)
+  //
+  // A car's racecraft and its path check both ask the same things of the cars round it: where each
+  // one is round the lap, how fast it is going, which way it points, where its line runs and where
+  // the road's edges are a few tenths of a second along it. Asked car by car that is the same
+  // question N times over, and the circuit sampling behind it (`sampleInto`) grew with the square
+  // of the field: a 20-car pack spent over two thousand samples a tick on it. Asked once a tick for
+  // every car, it is N × K, and a pack costs what a thin field does. Nothing below is a decision:
+  // every number is the one the car-by-car code worked out, read from an array instead.
+  // -------------------------------------------------------------------------------------------
+  /** Every car in lap order (circular `sMeters`), for the neighbour windows */
+  private readonly tickOrderBuf: FieldCar[] = [];
+  /** The neighbours of one car, read back in the field's own order */
+  private readonly pathWindowBuf: FieldCar[] = [];
+  private tickCapacity = 0;
+  /** Steps of the path check this tick (0: it does not run) */
+  private tickSteps = 0;
+  /** Whether the buffers below hold this tick's cars */
+  private tickFilled = false;
+  private tickS = new Float64Array(0);
+  private tickHeading = new Float64Array(0);
+  private tickV = new Float64Array(0);
+  private tickLatSpeed = new Float64Array(0);
+  private tickLine0 = new Float64Array(0);
+  private tickStepTravel = new Float64Array(0);
+  private tickStepLine = new Float64Array(0);
+  private tickStepEdge = new Float64Array(0);
+  /** 1 where a car has a neighbour near enough for any path check to reach it, so its path was worked out */
+  private tickHasPath = new Uint8Array(0);
+  /** The path check's answer and its worst overlap, handed back without a new object each call */
+  private readonly pathCheckBuf: { capMs: number; biasM: number | null; rateMs: number | null } = { capMs: Infinity, biasM: null, rateMs: null };
+  private readonly pathConflictBuf = { k: 0, need: 0 };
+  /** The flag judges' cars, kept and refilled rather than built again each tick */
+  private readonly passCarPool: PassCar[] = [];
+  private readonly passCarsBuf: PassCar[] = [];
+  private readonly blueFlagCarPool: BlueFlagCar[] = [];
+  private readonly blueFlagCarsBuf: BlueFlagCar[] = [];
+
+  private ensureTickBuffers(count: number): void {
+    if (count <= this.tickCapacity) return;
+    const cap = Math.max(count, this.tickCapacity * 2, 16);
+    this.tickCapacity = cap;
+    this.tickS = new Float64Array(cap);
+    this.tickHeading = new Float64Array(cap);
+    this.tickV = new Float64Array(cap);
+    this.tickLatSpeed = new Float64Array(cap);
+    this.tickLine0 = new Float64Array(cap);
+    this.tickStepTravel = new Float64Array(cap * MAX_PATH_STEPS);
+    this.tickStepLine = new Float64Array(cap * MAX_PATH_STEPS);
+    this.tickStepEdge = new Float64Array(cap * MAX_PATH_STEPS);
+    this.tickHasPath = new Uint8Array(cap);
+  }
+
+  /**
+   * Puts the field in lap order and works out, for each car, its heading, how fast it is going, how fast it is moving
+   * across the road, where its line runs, and where its line and the road's edges will be at each step of the path
+   * check. The last of those is the expensive part, so it is only done for a car with another near enough that some
+   * path check could reach it: `PATH_BEHIND_M` back and `PATH_AHEAD_M` plus the fastest car's reach up the road covers
+   * every pair either check ever looks at, so a car alone on its stretch of the circuit costs nothing.
+   */
+  private precomputeTrafficTick(L: number): void {
+    const order = this.tickOrderBuf;
+    const cars = this.cars;
+    const n = cars.length;
+    order.length = n;
+    this.ensureTickBuffers(n);
+    const tickS = this.tickS;
+    // In lap order by insertion sort: the field barely changes order between ticks, so this is a walk, not a sort,
+    // and it allocates nothing. (Off the racing road counts here too: those cars are passed over where they are read)
+    for (let i = 0; i < n; i++) {
+      const car = cars[i];
+      car.fieldIndex = i;
+      const s = ((car.sim.sMeters % L) + L) % L;
+      let j = i - 1;
+      while (j >= 0 && tickS[j] > s) {
+        order[j + 1] = order[j];
+        tickS[j + 1] = tickS[j];
+        j--;
+      }
+      order[j + 1] = car;
+      tickS[j + 1] = s;
+    }
+    const steps = !this.rollingFormation && this.rc.predictS > 0 ? Math.min(MAX_PATH_STEPS, Math.max(1, Math.round(this.rc.predictS / PATH_STEP_S))) : 0;
+    this.tickSteps = steps;
+    const yawed = this.rc.yawMargin > 0;
+    const tickHeading = this.tickHeading;
+    const tickV = this.tickV;
+    const tickHasPath = this.tickHasPath;
+    let fastestMs = 0;
+    for (let i = 0; i < n; i++) {
+      const car = order[i];
+      car.tickSlot = i;
+      const sim = car.sim;
+      const v = Math.max(0, sim.vxMs);
+      tickV[i] = v;
+      tickHeading[i] = yawed ? this.worldHeading(sim) : 0;
+      if (v > fastestMs) fastestMs = v;
+      tickHasPath[i] = 0;
+    }
+    if (steps <= 0 || n < 2) {
+      this.tickFilled = true;
+      return;
+    }
+    // One metre of slack, because the order above is on a lap distance wrapped into [0, L) and the checks below
+    // measure the same gap the other way round: no car either check would look at is ever left without its path
+    const nearM = Math.max(PATH_BEHIND_M, PATH_AHEAD_M + fastestMs * this.rc.predictS) + 1;
+    const tickLatSpeed = this.tickLatSpeed;
+    const tickLine0 = this.tickLine0;
+    const tickStepTravel = this.tickStepTravel;
+    const tickStepLine = this.tickStepLine;
+    const tickStepEdge = this.tickStepEdge;
+    for (let i = 0; i < n; i++) {
+      // The nearest car either way round the lap: in lap order those are the slots on each side
+      const ahead = i + 1 < n ? tickS[i + 1] - tickS[i] : tickS[0] + L - tickS[n - 1];
+      const behind = i > 0 ? tickS[i] - tickS[i - 1] : tickS[0] + L - tickS[n - 1];
+      if (ahead > nearM && behind > nearM) continue;
+      tickHasPath[i] = 1;
+      const sim = order[i].sim;
+      const s0 = sim.sMeters;
+      const sample0 = this.sampleInto(s0, _aiPathBuf);
+      tickLine0[i] = aiLineOffsetM(sample0, sim.racingLineId);
+      const wv = sim.worldVelocity;
+      if (wv) {
+        const b = sample0.binormal;
+        const bl = Math.hypot(b.x, b.z) || 1;
+        tickLatSpeed[i] = (wv.x * b.x + wv.z * b.z) / bl;
+      } else {
+        tickLatSpeed[i] = 0;
+      }
+      const v = tickV[i];
+      const a = (sim.telemetry.longitudinalG ?? 0) * 9.81;
+      const base = i * MAX_PATH_STEPS;
+      for (let k = 1; k <= steps; k++) {
+        const travel = travelM(v, a, k * PATH_STEP_S);
+        tickStepTravel[base + k - 1] = travel;
+        const sampleK = this.sampleInto((s0 + travel) % L, _aiPathBuf);
+        const lineT = aiLineOffsetM(sampleK, sim.racingLineId);
+        tickStepLine[base + k - 1] = lineT;
+        tickStepEdge[base + k - 1] = Math.max(2, sampleK.width / 2 - 0.5, Math.abs(lineT));
+      }
+    }
+    this.tickFilled = true;
+  }
+
   /** What the driver feels of the car, for its hands (`AiCarControl`) */
   private controlState(car: FieldCar): AiControlCarState {
     const sim = car.sim;
@@ -2776,13 +2975,24 @@ export class AiOpponentField implements AiRace {
     this.followDecelMs2 = decel;
     this.dryFollowStopDecelMs2 = decel;
     this.followStopDecelMs2 = decel;
+    this.precomputeTrafficTick(L);
+    // Whether each car is a hazard, asked once for the whole field. Every car used to ask it about every other, so
+    // every car on the road was asked whatever happened; now only the cars near enough to matter are, and the marks
+    // `hazardNow` leaves on the way past (a car counted as having got going off the start, a dangerous one kept
+    // flagged for two seconds) would otherwise come and go with whoever happened to be beside it
+    if (!this.rollingFormation) {
+      for (let i = 0; i < this.cars.length; i++) {
+        const c = this.cars[i];
+        if (!this.offRoad(c)) this.isHazard(c);
+      }
+    }
     // (a room's host drives its own car)
     if (!this.room) this.capPlayerAutopilot(L, dt);
     // Leader first: each follower then plans against the paths the cars ahead have just chosen
     const order = this.trafficOrderBuf;
     order.length = this.cars.length;
     for (let i = 0; i < this.cars.length; i++) order[i] = this.cars[i];
-    order.sort((a, b) => b.distM - a.distM);
+    order.sort(byDistDesc);
     for (const car of order) {
       // (the player's car too while the autopilot races it by these rules)
       const pilot = car.ai === null && this.pilotRacing(car);
@@ -2910,8 +3120,15 @@ export class AiOpponentField implements AiRace {
       // The nearest car beside us on each side, and the room each asks for (sandwichMiddle)
       let leftBy: FieldCar | null = null, rightBy: FieldCar | null = null;
       let leftRoom = 0, rightRoom = 0;
-      const meHeading = this.rc.yawMargin > 0 ? this.worldHeading(me) : 0;
+      // (`me` is this car's own sim, so the heading worked out for it this tick is the one this rule wants)
+      const meHeading = this.rc.yawMargin > 0 ? this.tickHeading[car.tickSlot] : 0;
       const hazardLook = 40 + me.vxMs * 3;
+      // Every rule below is about a car within `hazardLook` or 90 m up the road and `defendLookM` or 110 m back down
+      // it, so past that stretch there is nothing left to work out. Whether a car is alongside is still remembered for
+      // the whole field: that answer carries over from tick to tick (`overlapNow`'s hysteresis), and a car that drops
+      // out of the stretch has to be told it is no longer beside us
+      const aheadSpan = Math.max(TRAFFIC_AHEAD_M, hazardLook);
+      const behindSpan = Math.max(TRAFFIC_BEHIND_M, this.rc.defendLookM);
       for (const other of this.cars) {
         if (other === car || this.offRoad(other)) continue;
         const ds = wrapHalf(other.sim.sMeters - me.sMeters, L);
@@ -2919,6 +3136,7 @@ export class AiOpponentField implements AiRace {
         const along = overlapNow(craft.alongside.get(other.id) ?? false, ds, dLat, CAR_LEN_M, CAR_WID_M);
         craft.alongside.set(other.id, along);
         if (along) anyAlongside = true;
+        if (ds > aheadSpan || ds < -behindSpan) continue;
         // A car spun, stopped or crawling: an obstacle to pass, not a car to race (and never one to follow in)
         if (this.isHazard(other)) {
           if (ds > -CAR_LEN_M && ds < hazardLook && ds < hazardGap) {
@@ -2932,21 +3150,23 @@ export class AiOpponentField implements AiRace {
         const extraLat = wary || this.humanDriven(other) ? 0.5 * this.playerMarginNowM : 0;
         // (the angle between two cars side by side asks for more room beside: only beside. Counted for the car ahead
         // too, a car angled out to pass still had it in its path and was held to following it, half out)
-        const sideLat = extraLat + this.yawRoomM(meHeading, other.sim);
-        if (Math.abs(ds) < CAR_LEN_M + 1.5 && Math.abs(dLat) < alongsideSpace + sideLat) {
-          const away = me.lateralOffsetM >= other.sim.lateralOffsetM ? 1 : -1;
-          targetLat = other.sim.lateralOffsetM + away * (alongsideSpace + sideLat);
-          if (away > 0 && (!leftBy || other.sim.lateralOffsetM > leftBy.sim.lateralOffsetM)) {
-            leftBy = other;
-            leftRoom = alongsideSpace + sideLat;
-          } else if (away < 0 && (!rightBy || other.sim.lateralOffsetM < rightBy.sim.lateralOffsetM)) {
-            rightBy = other;
-            rightRoom = alongsideSpace + sideLat;
+        if (Math.abs(ds) < CAR_LEN_M + 1.5) {
+          const sideLat = extraLat + this.yawRoomM(meHeading, this.tickHeading[other.tickSlot]);
+          if (Math.abs(dLat) < alongsideSpace + sideLat) {
+            const away = me.lateralOffsetM >= other.sim.lateralOffsetM ? 1 : -1;
+            targetLat = other.sim.lateralOffsetM + away * (alongsideSpace + sideLat);
+            if (away > 0 && (!leftBy || other.sim.lateralOffsetM > leftBy.sim.lateralOffsetM)) {
+              leftBy = other;
+              leftRoom = alongsideSpace + sideLat;
+            } else if (away < 0 && (!rightBy || other.sim.lateralOffsetM < rightBy.sim.lateralOffsetM)) {
+              rightBy = other;
+              rightRoom = alongsideSpace + sideLat;
+            }
+            // Squeezed against the edge with no room left on that side and not clearly ahead: back out of it
+            if (Math.abs(targetLat) > half && ds > -0.5 * CAR_LEN_M) squeezedBy = other;
+            roomFor = other;
+            roomLat = targetLat;
           }
-          // Squeezed against the edge with no room left on that side and not clearly ahead: back out of it
-          if (Math.abs(targetLat) > half && ds > -0.5 * CAR_LEN_M) squeezedBy = other;
-          roomFor = other;
-          roomLat = targetLat;
         }
         // Side by side with its nose behind the other car's: the one that yields if a corner comes and it doesn't own it
         // (wider lateral window catches a defender who covered deep inside while the attacker approaches on the outside line,
@@ -3662,6 +3882,7 @@ export class AiOpponentField implements AiRace {
       // Rain changed the grip the car plans on: new corner speeds and braking points
       if (car.hooks?.refresh?.()) this.rebuildTarget(car);
     }
+    this.tickFilled = false;
   }
 
   /** Whether the player's car raced by the field's rules last time it was looked at (`pilotRacing`) */
@@ -3813,12 +4034,82 @@ export class AiOpponentField implements AiRace {
   }
 
   /**
-   * Whether the local planner runs: a car (or a hazard) ahead within 120 m, and nobody alongside. Side by side the
-   * car keeps to the racecraft rules (a car's width of room, yielding a corner it doesn't own), which hold the space
-   * the other driver is owed; the planner chooses how to approach and pass the cars ahead
+   * The first step of the path check at which this car's footprint and `o`'s would overlap (0: none), and, side by
+   * side, how far short of a car's width of room on our side of it the path comes at its worst (m). Both are left in
+   * `pathConflictBuf`, read straight after: a car is asked this twice, and neither answer outlives the question.
+   * Everything about where the two cars will be was worked out for the whole field this tick
+   * (`precomputeTrafficTick`): this walks it, and samples nothing.
    */
-  private readonly pathLine = new Float64Array(64);
-  private readonly pathS = new Float64Array(64);
+  private findPathConflict(
+    steps: number,
+    myBase: number,
+    oBase: number,
+    oSlot: number,
+    o: FieldCar,
+    human: boolean,
+    meN: number,
+    meLat: number,
+    line: number,
+    b0: number,
+    b1: number,
+    biasRate: number,
+    dsNow: number,
+    lenGap: number,
+    widGap: number,
+    spreadS: number,
+    spreadN: number,
+    away: number
+  ): boolean {
+    const tickStepTravel = this.tickStepTravel;
+    const tickStepLine = this.tickStepLine;
+    const tickStepEdge = this.tickStepEdge;
+    const oLatM = o.sim.lateralOffsetM;
+    const oLat = human ? this.tickLatSpeed[oSlot] : 0;
+    const oLine0 = human ? 0 : this.tickLine0[oSlot];
+    const oBiasDiff = o.biasTargetM - o.biasM;
+    const oBiasRate = o.biasRateMs;
+    const predictAiLat = this.rc.predictAiLat;
+    const predictShare = this.predictShare;
+    const bDiff = b1 - b0;
+    let first = 0;
+    let need = 0;
+    for (let k = 1; k <= steps; k++) {
+      const idx = k - 1;
+      const t = k * PATH_STEP_S;
+      const dsT = dsNow + tickStepTravel[oBase + idx] - tickStepTravel[myBase + idx];
+      // (where the player's car will be is less sure further ahead: a metre along the road per second. Held to the
+      // footprints alone, a player a few metres behind flickered in and out of the check and the room closed again)
+      if (Math.abs(dsT) >= lenGap + spreadS * t) continue;
+      // (another AI car: down its own line, and with predictAiLat on its way to the offset it chose, at its rate;
+      // Speed Dreams' drivers extrapolate every car's lateral motion. Clamped to the road's usable width so a car
+      // already at the edge is not extrapolated metres off the track when the racing line sweeps toward that edge)
+      const oMove = !human && predictAiLat > 0 ? predictAiLat * predictShare * clamp(oBiasDiff, -oBiasRate * t, oBiasRate * t) : 0;
+      let oN: number;
+      if (human) {
+        oN = oLatM + oLat * Math.min(t, 0.5);
+      } else {
+        const oLineT = tickStepLine[oBase + idx];
+        const oEdge = tickStepEdge[oBase + idx];
+        const rawON = oLatM + oLineT - oLine0 + oMove;
+        oN = clamp(rawON, Math.min(-oEdge, oLatM), Math.max(oEdge, oLatM));
+      }
+      // Where we will be across the road: on our way to the line and bias, from where the car is heading now (the
+      // tracker takes a moment to bring it back: on a corner exit a car moving across at 4 m/s was a metre past its
+      // line, into the car beside it, before its own path said so)
+      const planned = meN + (tickStepLine[myBase + idx] - line) + clamp(bDiff, -biasRate * t, biasRate * t);
+      const myN = planned + (meN + meLat * t - planned) * PATH_DECAY[idx];
+      // (crossing to its other side is running through it: measured on our side of it)
+      const short = widGap + spreadN * t - away * (myN - oN);
+      if (short > 0) {
+        if (!first) first = k;
+        need = Math.max(need, short);
+      }
+    }
+    if (!first) return false;
+    this.pathConflictBuf.k = first;
+    this.pathConflictBuf.need = need;
+    return true;
+  }
 
   /**
    * The path check (`RacecraftParams.predictS`): where this car will be over the next moments (its line, the bias it is
@@ -3830,7 +4121,8 @@ export class AiOpponentField implements AiRace {
    *  - a car beside us that our path squeezes: given room, or, with no road left for it and not clearly ahead, a lift to
    *    drop in behind
    *  - a car behind whose path our move across would cut: the move waits
-   * Returns a speed cap (Infinity: none) and a bias to aim for instead (null: keep the one chosen)
+   * Returns a speed cap (Infinity: none) and a bias to aim for instead (null: keep the one chosen), in a scratch object
+   * that the next call writes over
    */
   private pathCheck(
     car: FieldCar,
@@ -3841,100 +4133,101 @@ export class AiOpponentField implements AiRace {
   ): { capMs: number; biasM: number | null; rateMs: number | null } {
     // (the AI car's own physics, or the player's car on its autopilot: `capPlayerAutopilot`; while the autopilot races
     // it by the field's rules with a player's caution toward every car, the cars beside it are checked as a player's are)
+    const out = this.pathCheckBuf;
+    out.capMs = Infinity;
+    out.biasM = null;
+    out.rateMs = null;
+    const L = this.track.totalLengthM;
+    if (!this.tickFilled) this.precomputeTrafficTick(L);
+    const steps = this.tickSteps;
+    const mySlot = car.tickSlot;
+    const order = this.tickOrderBuf;
+    const n = order.length;
+    // (no paths on a rolling formation lap: neither caller runs the check there)
+    if (steps <= 0 || n < 2 || mySlot < 0 || this.tickHasPath[mySlot] === 0) return out;
     const me = car.sim;
     const wary = car.ai === null && this.rc.autopilotRacecraft >= 2;
-    const L = this.track.totalLengthM;
-    const steps = Math.min(this.pathLine.length, Math.max(1, Math.round(this.rc.predictS / PATH_STEP_S)));
+    const halfL = 0.5 * L;
     const meS = me.sMeters;
     const meN = me.lateralOffsetM;
-    const meV = Math.max(0, me.vxMs);
-    const meA = (me.telemetry.longitudinalG ?? 0) * 9.81;
+    const meV = this.tickV[mySlot];
+    const meLat = this.tickLatSpeed[mySlot];
+    const meHeading = this.tickHeading[mySlot];
+    const myBase = mySlot * MAX_PATH_STEPS;
+    const aheadSpan = PATH_AHEAD_M + meV * this.rc.predictS;
+    const playerBlind = car.isPlayer && !this.pilotRacing(car);
+
+    // The cars worth checking, taken from the field in lap order: out from this car each way until the stretch it
+    // looks over ends, instead of the whole field every time (a 20-car pack checked 380 pairs a tick, and sampled the
+    // circuit down every one of them). A metre of slack each way, because the lap order is on a wrapped distance and
+    // the gap below is measured the other way round; the check's own bounds then decide. They are read back in the
+    // field's own order, the one this check has always read them in: each car's answer depends on the ones before it
+    const window = this.pathWindowBuf;
+    window.length = 0;
+    const tickS = this.tickS;
+    const ringS = tickS[mySlot];
+    let fwd = 0;
+    for (let pass = 0; pass < 2; pass++) {
+      const dir = pass === 0 ? 1 : -1;
+      const maxSteps = pass === 0 ? n - 1 : n - 1 - fwd;
+      for (let step = 1; step <= maxSteps; step++) {
+        let j = mySlot + dir * step;
+        if (j >= n) j -= n;
+        else if (j < 0) j += n;
+        let ring = tickS[j] - ringS;
+        if (ring < -halfL) ring += L;
+        else if (ring >= halfL) ring -= L;
+        if (pass === 0) {
+          if (ring < 0 || ring > aheadSpan + 1) break;
+          fwd++;
+        } else if (ring > 0 || ring < -(PATH_BEHIND_M + 1)) {
+          break;
+        }
+        window.push(order[j]);
+      }
+    }
+    if (window.length === 0) return out;
+    for (let i = 1; i < window.length; i++) {
+      const c = window[i];
+      const key = c.fieldIndex;
+      let j = i - 1;
+      while (j >= 0 && window[j].fieldIndex > key) {
+        window[j + 1] = window[j];
+        j--;
+      }
+      window[j + 1] = c;
+    }
+
     let capMs = Infinity;
     let biasM: number | null = null;
     let rateMs: number | null = null;
-    let near = false;
-    for (const o of this.cars) {
-      if (o === car || this.offRoad(o)) continue;
-      const ds = wrapHalf(o.sim.sMeters - meS, L);
-      if (ds > -30 && ds < 60 + meV * this.rc.predictS) near = true;
-    }
-    if (!near) return { capMs, biasM, rateMs };
-    // Our own path: distance covered and the line's offset there, at each step
-    for (let k = 1; k <= steps; k++) {
-      const t = k * PATH_STEP_S;
-      const s = travelM(meV, meA, t);
-      this.pathS[k - 1] = s;
-      this.pathLine[k - 1] = aiLineOffsetM(this.sampleInto((meS + s) % L, _aiPathBuf), me.racingLineId) - line;
-    }
-    // Where we will be across the road: on our way to the line and bias, from where the car is heading now (the tracker
-    // takes a moment to bring it back: on a corner exit a car moving across at 4 m/s was a metre past its line, into the
-    // car beside it, before its own path said so)
-    const meLat = this.lateralSpeedMs(me);
-    const myN = (k: number, b0: number, b1: number) => {
-      const t = k * PATH_STEP_S;
-      const planned = meN + this.pathLine[k - 1] + clamp(b1 - b0, -biasRate * t, biasRate * t);
-      return planned + (meN + meLat * t - planned) * Math.exp(-t / PATH_TRACK_LAG_S);
-    };
-    for (const o of this.cars) {
-      if (o === car || this.offRoad(o) || this.isHazard(o)) continue;
+    for (let w = 0; w < window.length; w++) {
+      const o = window[w];
+      if (this.offRoad(o) || this.isHazard(o)) continue;
       const os = o.sim;
+      const oSlot = o.tickSlot;
+      const oBase = oSlot * MAX_PATH_STEPS;
       const dsNow = wrapHalf(os.sMeters - meS, L);
-      if (dsNow < -30 || dsNow > 60 + meV * this.rc.predictS) continue;
+      if (dsNow < -PATH_BEHIND_M || dsNow > aheadSpan) continue;
       const human = this.humanDriven(o);
       const lenGap = CAR_LEN_M + 0.6 + (human ? this.playerMarginNowM : 0);
       // (the room for the angle between the cars only for a car beside us: see the alongside rule)
       const besideNow = Math.abs(dsNow) < lenGap;
-      const widGap = CAR_WID_M + 0.2 + (human ? 0.5 * this.playerMarginNowM : 0) + (besideNow && this.rc.yawMargin > 0 ? this.yawRoomM(this.worldHeading(me), os) : 0);
+      const widGap = CAR_WID_M + 0.2 + (human ? 0.5 * this.playerMarginNowM : 0) + (besideNow ? this.yawRoomM(meHeading, this.tickHeading[oSlot]) : 0);
       // Another AI car already beside us keeps the racecraft rules too (room on its side, the corner yielded): those
       // rules deal with it. The player's car is checked all the way: it keeps none of them (nor does it keep them against
       // the AI cars on its autopilot, unless the autopilot races it by the field's rules without a player's caution)
-      const keepsRules = !human && !wary && !(car.isPlayer && !this.pilotRacing(car));
-      if (keepsRules && Math.abs(dsNow) < lenGap && Math.abs(os.lateralOffsetM - meN) < widGap) continue;
-      const oV = Math.max(0, os.vxMs);
-      const oA = (os.telemetry.longitudinalG ?? 0) * 9.81;
-      const oLat = human ? this.lateralSpeedMs(os) : 0;
-      const oLine0 = human ? 0 : aiLineOffsetM(this.sampleInto(os.sMeters, _aiPathBuf), os.racingLineId);
+      const keepsRules = !human && !wary && !playerBlind;
+      if (keepsRules && besideNow && Math.abs(os.lateralOffsetM - meN) < widGap) continue;
       // (the guess grows less sure further ahead for the player's car only: another AI car runs down its own line, and
       // with the margin grown for it too, a car pulling out to pass at the passing spacing saw a conflict and gave up)
       const spreadS = human ? PATH_SPREAD_MS : 0;
       const spreadN = human ? PATH_SPREAD_LAT_MS : 0;
-      // The first step the footprints overlap (null: none), and, side by side, how far short of a car's width of room on
-      // our side of it the path comes at its worst (m)
       const away = Math.sign(meN - os.lateralOffsetM) || 1;
-      const conflictAt = (b1: number): { k: number; need: number } | null => {
-        let first = 0;
-        let need = 0;
-        for (let k = 1; k <= steps; k++) {
-          const t = k * PATH_STEP_S;
-          const dsT = dsNow + travelM(oV, oA, t) - this.pathS[k - 1];
-          // (where the player's car will be is less sure further ahead: a metre along the road per second. Held to the
-          // footprints alone, a player a few metres behind flickered in and out of the check and the room closed again)
-          if (Math.abs(dsT) >= lenGap + spreadS * t) continue;
-          // (another AI car: down its own line, and with predictAiLat on its way to the offset it chose, at its rate;
-          // Speed Dreams' drivers extrapolate every car's lateral motion. Clamped to the road's usable width so a car
-          // already at the edge is not extrapolated metres off the track when the racing line sweeps toward that edge)
-          const oMove = !human && this.rc.predictAiLat > 0 ? this.rc.predictAiLat * this.predictShare * clamp(o.biasTargetM - o.biasM, -o.biasRateMs * t, o.biasRateMs * t) : 0;
-          let oN: number;
-          if (human) {
-            oN = os.lateralOffsetM + oLat * Math.min(t, 0.5);
-          } else {
-            const oSample = this.sampleInto((os.sMeters + travelM(oV, oA, t)) % L, _aiPathBuf);
-            const oLineT = aiLineOffsetM(oSample, os.racingLineId);
-            const oEdge = Math.max(2, oSample.width / 2 - 0.5, Math.abs(oLineT));
-            const rawON = os.lateralOffsetM + oLineT - oLine0 + oMove;
-            oN = clamp(rawON, Math.min(-oEdge, os.lateralOffsetM), Math.max(oEdge, os.lateralOffsetM));
-          }
-          // (crossing to its other side is running through it: measured on our side of it)
-          const short = widGap + spreadN * t - away * (myN(k, car.biasM, b1) - oN);
-          if (short > 0) {
-            if (!first) first = k;
-            need = Math.max(need, short);
-          }
-        }
-        return first ? { k: first, need } : null;
-      };
-      const hit = conflictAt(biasM ?? biasTarget);
+      const hit = this.findPathConflict(steps, myBase, oBase, oSlot, o, human, meN, meLat, line, car.biasM, biasM ?? biasTarget, biasRate, dsNow, lenGap, widGap, spreadS, spreadN, away);
       if (!hit) continue;
+      const hitK = this.pathConflictBuf.k;
+      const hitNeed = this.pathConflictBuf.need;
       if (dsNow >= lenGap) {
         // Ahead: slot in behind it
         capMs = Math.min(capMs, followCapMs(os, dsNow - CAR_LEN_M - (human ? this.playerMarginNowM : 0), this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2));
@@ -3942,26 +4235,29 @@ export class AiOpponentField implements AiRace {
         if (keepsRules && this.rc.pathSidePlayerOnly) continue;
         // Beside: room on our side of it, made quickly, if the road has it; and, not clearly ahead, a lift to drop in
         // behind when it doesn't or the move can't be made in time
-        let want: number = (biasM ?? biasTarget) + away * (hit.need + 0.1);
+        let want: number = (biasM ?? biasTarget) + away * (hitNeed + 0.1);
         // ... and, close beside the player's car, no move toward it at all: where we are now is the least we keep (the
         // tracker runs a little past where it aims, and a car moving across onto its exit line touched the player's)
         const hold = meN - line;
         if ((human || wary) && away * (meN - os.lateralOffsetM) < widGap + 1.5 && away * (hold - want) > 0) want = hold;
-        const inTime = Math.abs(want - car.biasM) <= AVOID_RATE_MS * hit.k * PATH_STEP_S + 0.3;
+        const inTime = Math.abs(want - car.biasM) <= AVOID_RATE_MS * hitK * PATH_STEP_S + 0.3;
         const onRoad = Math.abs(line + want) <= half;
         if (onRoad) {
           biasM = want;
           rateMs = AVOID_RATE_MS;
         }
         if ((!onRoad || !inTime) && dsNow > (human || wary ? -0.5 * CAR_LEN_M : 0)) {
-          capMs = Math.min(capMs, oV - clamp(1.5 * Math.max(0, CAR_LEN_M + 0.5 - dsNow), 1.5, 5));
+          capMs = Math.min(capMs, this.tickV[oSlot] - clamp(1.5 * Math.max(0, CAR_LEN_M + 0.5 - dsNow), 1.5, 5));
         }
-      } else if (!conflictAt(car.biasM)) {
+      } else if (!this.findPathConflict(steps, myBase, oBase, oSlot, o, human, meN, meLat, line, car.biasM, car.biasM, biasRate, dsNow, lenGap, widGap, spreadS, spreadN, away)) {
         // Behind: our move across would cut its nose; hold where we are until it is clear
         biasM = car.biasM;
       }
     }
-    return { capMs, biasM, rateMs };
+    out.capMs = capMs;
+    out.biasM = biasM;
+    out.rateMs = rateMs;
+    return out;
   }
 
   /** A car's speed across the road (m/s, + right) */
@@ -3977,6 +4273,11 @@ export class AiOpponentField implements AiRace {
     return (vx * b.x + vz * b.z) / bl;
   }
 
+  /**
+   * Whether the local planner runs: a car (or a hazard) ahead within 120 m, and nobody alongside. Side by side the
+   * car keeps to the racecraft rules (a car's width of room, yielding a corner it doesn't own), which hold the space
+   * the other driver is owed; the planner chooses how to approach and pass the cars ahead
+   */
   private trafficNear(car: FieldCar): boolean {
     const L = this.track.totalLengthM;
     const me = car.sim;
@@ -4172,9 +4473,9 @@ export class AiOpponentField implements AiRace {
    * Extra room beside a car at an angle to ours (m): its corners and ours swing out by (length − width) · |sin Δheading|
    * (simplix unitopponent.cpp, Wolf-Dieter Beelitz; shadow Opponent.cpp, Tim Foden). 0 with yawMargin off
    */
-  private yawRoomM(meHeading: number, other: SimulatorCar): number {
+  private yawRoomM(meHeading: number, otherHeading: number): number {
     if (this.rc.yawMargin <= 0) return 0;
-    return this.rc.yawMargin * (CAR_LEN_M - CAR_WID_M) * Math.abs(Math.sin(this.worldHeading(other) - meHeading));
+    return this.rc.yawMargin * (CAR_LEN_M - CAR_WID_M) * Math.abs(Math.sin(otherHeading - meHeading));
   }
 
   /**
@@ -4313,20 +4614,42 @@ export class AiOpponentField implements AiRace {
 
   private judgeYellowPasses(dt: number): void {
     if (this.rollingFormation) return;
-    const me = this.cars.find((c) => c.isPlayer);
+    const me = this.playerCar;
     if (!me) return;
     const active = this.phase === 'racing' && !me.retired && me.finishTimeS === null && !this.player.aiAutopilot;
-    const cars: PassCar[] = [];
-    for (const c of this.cars) {
+    const flagLevel: YellowLevel = this.vsc.active ? 2 : this.playerYellowLevel();
+    // Under a green flag with no place owed back, the judge only remembers who was ahead: whether a car is off the
+    // road, pointing the wrong way or a hazard decides nothing, so it is not worked out (and the circuit is not
+    // sampled for it, every tick of a race that is almost all green)
+    const quiet = flagLevel === 0 && !this.yellowPasses.hasOrders;
+    const all = this.cars;
+    const cars = this.passCarsBuf;
+    const pool = this.passCarPool;
+    cars.length = 0;
+    for (let i = 0; i < all.length; i++) {
+      const c = all[i];
       if (c === me) continue;
-      const sample = this.sampleInto(c.sim.sMeters, _aiJudgeBuf);
-      const gone = this.offRoad(c) || c.retired || c.finishTimeS !== null;
-      const off = Math.abs(c.sim.lateralOffsetM) > sample.width / 2 + 1;
-      const wrongWay = Math.abs(this.headingErr(c.sim)) > Math.PI / 2;
-      cars.push({ code: c.code, distM: c.distM, exempt: gone || off || wrongWay || this.isHazard(c), gone });
+      let slot = pool[cars.length];
+      if (!slot) {
+        slot = { code: '', distM: 0, exempt: false, gone: false };
+        pool[cars.length] = slot;
+      }
+      slot.code = c.code;
+      slot.distM = c.distM;
+      if (quiet) {
+        slot.exempt = false;
+        slot.gone = false;
+      } else {
+        const sample = this.sampleInto(c.sim.sMeters, _aiJudgeBuf);
+        const gone = this.offRoad(c) || c.retired || c.finishTimeS !== null;
+        const off = Math.abs(c.sim.lateralOffsetM) > sample.width / 2 + 1;
+        const wrongWay = Math.abs(this.headingErr(c.sim)) > Math.PI / 2;
+        slot.exempt = gone || off || wrongWay || this.isHazard(c);
+        slot.gone = gone;
+      }
+      cars.push(slot);
     }
     const t = this.raceTimeS;
-    const flagLevel: YellowLevel = this.vsc.active ? 2 : this.playerYellowLevel();
     for (const e of this.yellowPasses.update(dt, me.distM, cars, flagLevel, active)) {
       const flag = this.vsc.active ? 'VSC' : e.double ? 'double yellow' : 'yellow';
       if (e.kind === 'order') {
@@ -4353,24 +4676,35 @@ export class AiOpponentField implements AiRace {
       this.blueFlags.reset();
       return;
     }
-    const me = this.cars.find((c) => c.isPlayer);
+    const me = this.playerCar;
     if (!me) return;
     const L = this.track.totalLengthM;
     const active = this.phase === 'racing' && !this.vsc.active && !me.retired && me.finishTimeS === null && !this.player.aiAutopilot;
-    const cars: BlueFlagCar[] = [];
-    for (const c of this.cars) {
-      if (c === me) continue;
+    // The judge only looks at a car at least half a lap up the road (one lapping us). The rest it drops, so they are
+    // never built: for most of a race that is the whole field, and the circuit is not sampled for any of them
+    const halfLapM = 0.5 * L;
+    const all = this.cars;
+    const cars = this.blueFlagCarsBuf;
+    const pool = this.blueFlagCarPool;
+    cars.length = 0;
+    for (let i = 0; i < all.length; i++) {
+      const c = all[i];
+      if (c === me || c.distM - me.distM < halfLapM) continue;
       const sample = this.sampleInto(c.sim.sMeters, _aiJudgeBuf);
       const gone = this.offRoad(c) || c.retired || c.finishTimeS !== null;
       const off = Math.abs(c.sim.lateralOffsetM) > sample.width / 2 + 1;
       const behindM = (((me.sim.sMeters - c.sim.sMeters) % L) + L) % L;
-      cars.push({
-        code: c.code,
-        distM: c.distM,
-        behindM,
-        speedMs: Math.max(0, c.sim.vxMs),
-        exempt: gone || off || this.isHazard(c),
-      });
+      let slot = pool[cars.length];
+      if (!slot) {
+        slot = { code: '', distM: 0, behindM: 0, speedMs: 0, exempt: false };
+        pool[cars.length] = slot;
+      }
+      slot.code = c.code;
+      slot.distM = c.distM;
+      slot.behindM = behindM;
+      slot.speedMs = Math.max(0, c.sim.vxMs);
+      slot.exempt = gone || off || this.isHazard(c);
+      cars.push(slot);
     }
     const t = this.raceTimeS;
     for (const e of this.blueFlags.update(dt, me.distM, L, cars, active)) {
@@ -4638,6 +4972,15 @@ export class AiOpponentField implements AiRace {
   }
 
   /**
+   * The laps in which the car can still come in for a stop: not its last where the lane runs past the line
+   * (`lanePassesLine`), since it would take its flag in the lane
+   */
+  private stopLapsLeft(car: FieldCar): number {
+    const left = this.lapsLeft(car);
+    return this.pitLane && lanePassesLine(this.pitLane) ? left - 1 : left;
+  }
+
+  /**
    * The tyres for a stop: the kind the weather calls for when it calls for another (pit/ai-weather-tyres.ts); else rain
    * tyres stay on, a slick goes to the next harder one with most of the race left, else softer (a super soft, which
    * only some cars have, goes to the medium or the soft as the hard does)
@@ -4670,7 +5013,7 @@ export class AiOpponentField implements AiRace {
     if (!this.pitLane || !car.ai || car.pitRun || car.pitWant || car.finishTimeS !== null || car.retired) return;
     const lap = car.clock.lapsDone + 1;
     const left = this.lapsLeft(car);
-    if (car.pitLaps.length && car.pitLaps[0] <= lap && left >= 1) {
+    if (car.pitLaps.length && car.pitLaps[0] <= lap && this.stopLapsLeft(car) >= 1) {
       car.pitLaps.shift();
       car.pitWant = { compound: this.stopCompound(car), repairS: car.damage.pristine ? 0 : repairS(car.damage.overall, 0) };
       return;
@@ -4771,7 +5114,7 @@ export class AiOpponentField implements AiRace {
     const toTurn = ((((lane.entryTrackS(AI_PIT_TAKEOVER_BEFORE_M) - me.sMeters) % L) + L) % L);
     if (toTurn > AI_PIT_MOVE_OVER_M) return null;
     // Not when it will reach the turn-off too soon after the last car in (`turnIntoPits`): it stays on its line
-    if (!this.weatherTyres.entryOpen(car.code, this.raceTimeS + toTurn / Math.max(10, me.vxMs), this.lapsLeft(car) <= 1)) return null;
+    if (!this.weatherTyres.entryOpen(car.code, this.raceTimeS + toTurn / Math.max(10, me.vxMs), this.stopLapsLeft(car) <= 1)) return null;
     const sample = this.track.getSampleAtDistance(me.sMeters);
     const edge = lane.side * Math.max(0, sample.width / 2 - 1.6);
     const want = edge - aiLineOffsetM(sample, me.racingLineId);
@@ -4785,15 +5128,16 @@ export class AiOpponentField implements AiRace {
     // After the player's flag (phase 'finished') the others are still racing to theirs, and still make their stops
     if (!lane || !sim || !car.pitWant || car.pitRun || this.phase === 'lights') return false;
     if (car.finishTimeS !== null || car.retired || car.control?.mode !== 'racing') return false;
-    if (this.lapsLeft(car) < 1) {
+    if (this.stopLapsLeft(car) < 1) {
       car.pitWant = null;
       return false;
     }
     const L = this.track.totalLengthM;
     const past = ((((sim.sMeters - lane.entryTrackS(AI_PIT_TAKEOVER_BEFORE_M)) % L) + L) % L);
     if (past > 40) return false;
-    // One car at a time into the lane: one too soon after the last car in stays out a lap, unless this lap is its last
-    if (!this.weatherTyres.entryOpen(car.code, this.raceTimeS, this.lapsLeft(car) <= 1)) {
+    // One car at a time into the lane: one too soon after the last car in stays out a lap, unless this is its last
+    // chance to stop
+    if (!this.weatherTyres.entryOpen(car.code, this.raceTimeS, this.stopLapsLeft(car) <= 1)) {
       this.weatherTyres.turnedAway(car.code, this.raceTimeS);
       return false;
     }
@@ -4876,12 +5220,14 @@ export class AiOpponentField implements AiRace {
       }
       if (finished) {
         if (car.isPlayer && !this.room) this.phase = 'finished';
-        const missed = this.pitLane && car.ai ? this.pitStopsRequired - car.pitStops : 0;
+        // (a private room's host judges every car's stops itself, mandatory-stops.ts)
+        const missed = this.pitLane && car.ai && !this.room ? this.pitStopsRequired - car.pitStops : 0;
         if (missed > 0) {
           this.raceControl.penalise(this.raceTimeS, car.code, 30 * missed, 'pit_stop_missed', tx('game.pit.stopMissed', { count: missed }), false);
         } else if (
           this.pitLane &&
           car.ai &&
+          !this.room &&
           requiresTwoDryCompounds(this.twoDryCompounds, this.pitStopsRequired) &&
           !twoDryCompoundRuleSatisfied(car.compoundsUsed)
         ) {

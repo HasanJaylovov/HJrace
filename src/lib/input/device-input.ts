@@ -209,10 +209,28 @@ export const CAR_WHEEL_LOCKS_DEG: Readonly<Record<string, number>> = {
   "amg-gt3": 540,
   // 283° each way [spec car.ini STEER_LOCK]
   "bmw-m6-gt3": 566,
+  // 450° each way [spec car.ini STEER_LOCK]
+  "mx5-gt4": 900,
+  // 240° of rim lock each way [spec car.ini STEER_LOCK]
+  "aston-vantage-gte": 480,
+  // 240° each way [spec car.ini STEER_LOCK]
+  "porsche-911-rsr": 480,
+  // 240° each way [spec car.ini STEER_LOCK]
+  "ferrari-488-gte": 480,
+  // 320° each way [spec car.ini STEER_LOCK]
+  "nissan-gtr-gt1": 640,
   liana: 1080,
   "mtr-496r": 480,
   // 270° each way [spec car.ini STEER_LOCK]
   "zonda-c12r": 540,
+  // 180° each way [spec car.ini STEER_LOCK]
+  "ligier-jsp4": 360,
+  // 180° each way [spec car.ini STEER_LOCK]
+  "audi-r8-hit": 360,
+  // 180° each way [spec car.ini STEER_LOCK]
+  "oreca-07": 360,
+  // 180° each way [spec car.ini STEER_LOCK]
+  "vanwall-680": 360,
   // 195° each way (390° lock-to-lock, prototype-authentic 360-420° range matching 10.5:1 rack × 18.5° road wheel)
   "lc-lmdh": 390,
   // Twice each car's STEER_LOCK [spec car.ini]
@@ -223,8 +241,12 @@ export const CAR_WHEEL_LOCKS_DEG: Readonly<Record<string, number>> = {
   "chaparral-2d": 720,
   "chaparral-2d-67": 720,
   "porsche-934-rsr": 1080,
+  // 230° each way [spec car.ini STEER_LOCK]
+  "copa-montana": 460,
   // 225° of rim lock each way [spec car.ini STEER_LOCK]
   "f1-2007": 450,
+  // 100° of rim lock each way [spec car.ini STEER_LOCK]
+  cat04: 200,
   // 70° of rim lock each way on a kart's direct steering [spec car.ini STEER_LOCK]
   ka100: 140,
 };
@@ -422,33 +444,48 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
  */
 export function connectedPads(): PadLike[] {
   if (typeof navigator === "undefined" || typeof navigator.getGamepads !== "function") return [];
-  const polled: PadLike[] = navigator.getGamepads().filter((p): p is Gamepad => Boolean(p && p.connected !== false));
-  // Controller input events (gamepad-events.ts): each pad's axes and buttons from the newer of the poll and the last
-  // event; with the setting off this is the poll itself
-  const pads: PadLike[] = gamepadEvents.attached ? polled.map((p) => gamepadEvents.freshest(p)) : polled;
+  const slots = navigator.getGamepads();
   // A DualSense or DualShock 4 on Bluetooth that a WebHID driver opened sends its full report, which the Gamepad API
   // may no longer read: the pad parsed from the HID reports takes its place, under the browser's id for it
-  const standIns: [PadLike | null, (id: string) => boolean][] = [
-    [dualSenseHid.bluetoothPad(), isDualSensePadId],
-    [dualShock4Hid.bluetoothPad(), isDualShock4PadId],
-  ];
-  for (const [hidPad, isIt] of standIns) {
-    if (!hidPad) continue;
-    const i = pads.findIndex((p) => isIt(p.id));
-    const native = i >= 0 ? pads[i] : undefined;
-    const stand = native ? { ...hidPad, id: native.id, index: native.index } : { ...hidPad, index: pads.length };
-    if (i >= 0) pads[i] = stand;
-    else pads.push(stand);
+  const dualSense = dualSenseHid.bluetoothPad();
+  const dualShock = dualShock4Hid.bluetoothPad();
+  let attached = 0;
+  for (const p of slots) if (p && p.connected !== false) attached++;
+  // Keyboard, mouse or touch: this runs every frame, and with nothing plugged in it stops here, before the two
+  // intermediate lists, the closure per pad and the map of repeated ids below
+  if (attached === 0 && !dualSense && !dualShock) return [];
+  const pads: PadLike[] = [];
+  for (const p of slots) {
+    if (!p || p.connected === false) continue;
+    // Controller input events (gamepad-events.ts): each pad's axes and buttons from the newer of the poll and the last
+    // event; with the setting off this is the poll itself
+    pads.push(gamepadEvents.attached ? gamepadEvents.freshest(p) : p);
   }
+  placeHidStandIn(pads, dualSense, isDualSensePadId);
+  placeHidStandIn(pads, dualShock, isDualShock4PadId);
   const laysOut = browserLaysOutPads();
+  if (pads.length === 1) {
+    if (laysOut) pads[0] = withBrowserLayout(pads[0], true);
+    return pads;
+  }
   const seen = new Map<string, number>();
-  return pads.map((pad) => {
-    const p = laysOut ? withBrowserLayout(pad, true) : pad;
+  for (let i = 0; i < pads.length; i++) {
+    const p = laysOut ? withBrowserLayout(pads[i], true) : pads[i];
     const n = (seen.get(p.id) ?? 0) + 1;
     seen.set(p.id, n);
-    if (n === 1) return p;
-    return copyPad(p, { id: `${p.id} #${n}` });
-  });
+    pads[i] = n === 1 ? p : copyPad(p, { id: `${p.id} #${n}` });
+  }
+  return pads;
+}
+
+/** A WebHID-driven pad takes the slot the browser reports it in, or one of its own when the browser has none */
+function placeHidStandIn(pads: PadLike[], hidPad: PadLike | null, isIt: (id: string) => boolean): void {
+  if (!hidPad) return;
+  const i = pads.findIndex((p) => isIt(p.id));
+  const native = i >= 0 ? pads[i] : undefined;
+  const stand = native ? { ...hidPad, id: native.id, index: native.index } : { ...hidPad, index: pads.length };
+  if (i >= 0) pads[i] = stand;
+  else pads.push(stand);
 }
 
 /** A copy of a pad with its id or mapping changed (the browser's Gamepad is read-only); its rumble motors come along */
@@ -494,7 +531,9 @@ export function withBrowserLayout(pad: PadLike, laysOut = browserLaysOutPads()):
 }
 
 export function findPad(pads: readonly PadLike[], padId: string): PadLike | undefined {
-  return pads.find((p) => p.id === padId);
+  // A plain loop: this is called a handful of times a frame, and `find` builds a closure each time
+  for (const p of pads) if (p.id === padId) return p;
+  return undefined;
 }
 
 const WHEEL_ID = /wheel|pxn|v99|fanatec|moza|simucube|simagic|thrustmaster|logitech g(2|9)|g29|g920|g923|g pro|t300|t150|t248|tmx|csl|podium|clubsport|asetek|cammus|accuforce|vrs/i;
@@ -816,6 +855,13 @@ export function padTriggerDown(b: { pressed: boolean; value: number } | undefine
   return wasDown ? b.value > PAD_TRIGGER_RELEASE : b.value >= PAD_TRIGGER_PRESS - 1e-6;
 }
 
+/** A wheel's throttle or brake: its calibrated pedal, or the base's own button where none is bound */
+function wheelPedal(pads: readonly PadLike[], wheelPad: PadLike, b: PedalBinding | null, gamma: number, fallbackButton: number): number {
+  if (!b) return wheelPad.buttons[fallbackButton]?.value ?? 0;
+  const p = findPad(pads, b.padId);
+  return p ? pedalValue(p.axes[b.axis] ?? b.idle, b, gamma) : 0;
+}
+
 /** A calibrated clutch pedal or handbrake 0..1 (1 = pressed), 0 without one or with its device gone */
 function axisPedal(pads: readonly PadLike[], b: PedalBinding | null): number {
   if (!b) return 0;
@@ -841,6 +887,27 @@ export class DeviceInputReader {
   private wheelPresent = false;
   /** RT / LT read as buttons that were down last frame (by button index), for their press / release hysteresis */
   private triggersDown = new Set<number>();
+  /**
+   * `read` runs every frame and used to build three sets and two closures each time. Two sets of each are filled in
+   * turn instead: a frame clears and fills one while the frame before it keeps the other, which is what the edges are
+   * measured against and what was handed out last time. The presses are one set, cleared each frame (the drive clears
+   * it itself when the headset took the press, and nothing keeps it past the frame)
+   */
+  private readonly heldSets: [Set<PadAction>, Set<PadAction>] = [new Set(), new Set()];
+  private readonly triggerSets: [Set<number>, Set<number>] = [new Set(), new Set()];
+  private readonly pressedSet = new Set<PadAction>();
+  private turn = 0;
+
+  /**
+   * A standard controller's button as an action; RT / LT (bound with stick pedals) through {@link padTriggerDown},
+   * noting in `triggersDown` which were down this frame
+   */
+  private padButtonDown(pad: PadLike, button: number, triggersDown: Set<number>): boolean {
+    if (button !== PAD_THROTTLE_BUTTON && button !== PAD_BRAKE_BUTTON) return buttonDown(pad, button);
+    const down = padTriggerDown(pad.buttons[button], this.triggersDown.has(button));
+    if (down) triggersDown.add(button);
+    return down;
+  }
 
   /**
    * `gyroSteer` gives the gyro steering (−1..1) of the DualSense or DualShock 4 with that Gamepad API id, streaming
@@ -860,16 +927,14 @@ export class DeviceInputReader {
     gyroSteer?: (padId: string) => number | undefined,
     phoneTilt?: () => number | undefined
   ): DeviceFrame {
-    const held = new Set<PadAction>();
-    const triggersDown = new Set<number>();
-    // A standard controller's button as an action; RT / LT (bound with stick pedals) through padTriggerDown
-    const padButtonDown = (pad: PadLike, button: number) => {
-      if (button !== PAD_THROTTLE_BUTTON && button !== PAD_BRAKE_BUTTON) return buttonDown(pad, button);
-      const down = padTriggerDown(pad.buttons[button], this.triggersDown.has(button));
-      if (down) triggersDown.add(button);
-      return down;
-    };
-    const frame: DeviceFrame = { throttle: 0, brake: 0, clutch: 0, handbrake: 0, boostHeld: false, pressed: new Set(), source: null };
+    const held = this.heldSets[this.turn];
+    const triggersDown = this.triggerSets[this.turn];
+    this.turn ^= 1;
+    held.clear();
+    triggersDown.clear();
+    const pressed = this.pressedSet;
+    pressed.clear();
+    const frame: DeviceFrame = { throttle: 0, brake: 0, clutch: 0, handbrake: 0, boostHeld: false, pressed, source: null };
     const wheel = settings.wheel;
     const wheelPad = wheel.steer ? findPad(pads, wheel.steer.padId) : undefined;
     // Pedals on their own USB device count too: losing the brake pedal silently is worse than losing the wheel
@@ -903,15 +968,8 @@ export class DeviceInputReader {
       }
       frame.analogSteer = this.smoothedSteer;
 
-      const pedal = (b: PedalBinding | null, gamma: number, fallbackButton: number) => {
-        if (b) {
-          const p = findPad(pads, b.padId);
-          return p ? pedalValue(p.axes[b.axis] ?? b.idle, b, gamma) : 0;
-        }
-        return wheelPad.buttons[fallbackButton]?.value ?? 0;
-      };
-      frame.throttle = pedal(wheel.throttle, 1, PAD_THROTTLE_BUTTON);
-      frame.brake = pedal(wheel.brake, wheel.brakeGamma, PAD_BRAKE_BUTTON);
+      frame.throttle = wheelPedal(pads, wheelPad, wheel.throttle, 1, PAD_THROTTLE_BUTTON);
+      frame.brake = wheelPedal(pads, wheelPad, wheel.brake, wheel.brakeGamma, PAD_BRAKE_BUTTON);
       frame.clutch = axisPedal(pads, wheel.clutch);
       frame.wheelClutchConnected = Boolean(wheel.clutch && findPad(pads, wheel.clutch.padId));
 
@@ -920,7 +978,13 @@ export class DeviceInputReader {
         if (b && buttonBindingDown(findPad(pads, b.padId), b)) held.add(id);
       }
     } else {
-      const controller = pads.find((p) => p.mapping === "standard");
+      let controller: PadLike | undefined;
+      for (const p of pads) {
+        if (p.mapping === "standard") {
+          controller = p;
+          break;
+        }
+      }
       const pad = controller ?? pads[0];
       if (pad) {
         const rawStickX = pad.axes[0] || 0;
@@ -962,7 +1026,7 @@ export class DeviceInputReader {
         const map = likelyWheel ? WHEEL_FALLBACK_BUTTONS : settings.padButtons;
         for (const { id } of PAD_ACTIONS) {
           const button = map[id];
-          if (button !== null && (pad.mapping === "standard" ? padButtonDown(pad, button) : buttonDown(pad, button))) held.add(id);
+          if (button !== null && (pad.mapping === "standard" ? this.padButtonDown(pad, button, triggersDown) : buttonDown(pad, button))) held.add(id);
         }
         // The flying-lap restart has no fallback button: such a wheel honours the button bound to it, on the wheel's
         // own bindings or the controller's
@@ -971,7 +1035,7 @@ export class DeviceInputReader {
           const asPad = settings.padButtons.flyingLap;
           const down = own
             ? buttonBindingDown(findPad(pads, own.padId), own)
-            : asPad !== null && (pad.mapping === "standard" ? padButtonDown(pad, asPad) : buttonDown(pad, asPad));
+            : asPad !== null && (pad.mapping === "standard" ? this.padButtonDown(pad, asPad, triggersDown) : buttonDown(pad, asPad));
           if (down) held.add("flyingLap");
         }
         source = `${frame.source}:${pad.id}`;

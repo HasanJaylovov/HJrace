@@ -23,6 +23,7 @@ import { F12026CarSim } from '../../src/lib/sim/f12026-car/F12026CarSim';
 import { wetnessFromWater } from '../../src/lib/sim/wet-tyres';
 import { loadGlbGeometry } from '../lib/glb-geometry';
 import { createFlatTestTrack } from '../lib/flat-track';
+import { absAgainstThreshold, brakeAsTheAi } from '../lib/skilled-driver';
 import { downshiftTakenAt, measureDownshift, measureUpshift } from '../lib/upshift-test';
 import { plannedMu } from '../../src/lib/sim/speed-profile';
 
@@ -137,15 +138,17 @@ console.log('\n== Straight line through the adapter');
 
 console.log('\n== Braking through the adapter');
 {
-  const stop = (preset: 'pro' | 'semi_pro') => {
+  /** A full pedal on a preset, or the AI's stop (`ai`: the autopilot on its own semi-pro ABS) */
+  const stop = (preset: 'pro' | 'semi_pro', ai = false) => {
     const sim = createNissanR32Sim(pad);
     sim.assistPreset = preset;
     sim.teleportToDistance(1000, 200 / 3.6);
+    if (ai) brakeAsTheAi(sim);
     const s0 = sim.sMeters;
     let lock = 0;
     let peakG = 0;
     for (let t = 0; t < 12 && sim.telemetry.speedKmh > 1; t += DT) {
-      sim.step(DT, { brake: 1 });
+      sim.step(DT, ai ? {} : { brake: 1 });
       if (sim.telemetry.speedKmh > 30) lock = Math.max(lock, -Math.min(...sim.telemetry.wheelSlipRatios));
       peakG = Math.max(peakG, -sim.vehicle.telemetry.lonG);
     }
@@ -164,7 +167,13 @@ console.log('\n== Braking through the adapter');
     const decel = Math.min(grip, pm.maxBrakeForceN / pm.massKg) + (pm.dragCoef * v * v) / pm.massKg;
     planned += (v * 0.05) / decel;
   }
-  check('Braking line never plans shorter than the car stops', planned >= abs.dist, `${fmt(planned, 1)} m planned vs ${fmt(abs.dist, 1)} m stopped`);
+  // The line is the autopilot's, so it is checked against the autopilot's stop: the player's semi-pro ABS is a driver
+  // aid on a car without factory ABS and stops longer by design (below)
+  const ai = stop('semi_pro', true);
+  check('Braking line never plans shorter than the car stops (as the AI brakes)', planned >= ai.dist, `${fmt(planned, 1)} m planned vs ${fmt(ai.dist, 1)} m stopped`);
+  const aid = absAgainstThreshold(() => createNissanR32Sim(pad), 'semi_pro', 200, 60);
+  check("The player's semi-pro ABS: lock-free, straight, never shorter than threshold braking", aid.ratio > 0.995 && aid.absLock < 0.5 && aid.absSlipDeg < 3,
+    `200→60 km/h warm: ${fmt(aid.absM, 1)} m vs ${fmt(aid.thresholdM, 1)} m threshold (+${fmt((aid.ratio - 1) * 100, 1)} %), max lock ${fmt(aid.absLock, 2)}, ${fmt(aid.absSlipDeg, 1)}°`);
 }
 
 console.log('\n== Cornering (flat, steer ramp at constant speed)');

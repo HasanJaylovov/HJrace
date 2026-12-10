@@ -1070,7 +1070,8 @@ console.log("Race rules · presets by car class");
 {
   for (const model of Object.values(VEHICLE_MODELS)) {
     const r = resolveRaceRules(model.classId);
-    const f1 = model.classId === "f1";
+    // The single-seaters, Formula Student's too, race on the open-wheel rules
+    const f1 = model.classId === "f1" || model.classId === "fs";
     check(
       `${model.id}: ${f1 ? "open wheel, four strikes" : "endurance, weighted points"}, standing start`,
       r.preset === (f1 ? "open_wheel" : "endurance_sprint") &&

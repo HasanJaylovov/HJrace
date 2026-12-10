@@ -2,8 +2,9 @@
  * Effective driver-assist rules, preset dial clamping, and lap-tier classification.
  *
  * - On `pro`, a car keeps only the electronics the real car raced with (`factoryProAids`), matching `presetAidLevels`
- *   in `race-aids.ts`: GT3s keep TC and ABS, LMDh / 496R / F1 2007 keep TC only, Liana / R33 JGTC keep ABS only, and
- *   modern F1 / Zonda / classics / Scirocco / kart lock both TC and ABS to 0.
+ *   in `race-aids.ts`: GT3s and the MX-5 GT4 keep TC and ABS, LMDh / 496R / JS P4 / F1 2007 keep TC only, Liana / R33
+ *   JGTC keep ABS only, and modern F1 / Zonda / classics / Scirocco / kart / Copa Montana / CAT04 lock both TC and ABS
+ *   to 0.
  * - `clampAidsForPreset` enforces those limits on live tuner patches, saved player aids, and applied shared setups.
  * - `effectiveLapAssists` classifies every lap frame by the aids actually in force (including any dial override,
  *   keyboard pedal help, and touch auto-brake / auto-throttle) so recorded laps always land on the true board tier.
@@ -34,6 +35,8 @@ export const FACTORY_PRO_DIALS: Readonly<Record<VehicleModelId, { readonly tcLev
   lc25: { tcLevel: 0, absLevel: 0 },
   "f12026-car": { tcLevel: 0, absLevel: 0 },
   "amg-gt3": { tcLevel: 3, absLevel: 3 },
+  // The LC-GT3 races the GT3 platform's electronics, the AMG's profile
+  "lc-gt3": { tcLevel: 3, absLevel: 3 },
   liana: { tcLevel: 0, absLevel: 10 },
   "mtr-496r": { tcLevel: 3, absLevel: 0 },
   "lc-lmdh": { tcLevel: 4, absLevel: 0 },
@@ -48,6 +51,18 @@ export const FACTORY_PRO_DIALS: Readonly<Record<VehicleModelId, { readonly tcLev
   "bmw-m6-gt3": { tcLevel: 3, absLevel: 3 },
   "zonda-c12r": { tcLevel: 0, absLevel: 0 },
   ka100: { tcLevel: 0, absLevel: 0 },
+  "mx5-gt4": { tcLevel: 2, absLevel: 2 },
+  "aston-vantage-gte": { tcLevel: 3, absLevel: 0 },
+  "porsche-911-rsr": { tcLevel: 3, absLevel: 0 },
+  // Traction control and no ABS [spec electronics.ini ABS PRESENT=0]
+  "ferrari-488-gte": { tcLevel: 3, absLevel: 0 },
+  "nissan-gtr-gt1": { tcLevel: 2, absLevel: 0 },
+  "copa-montana": { tcLevel: 0, absLevel: 0 },
+  "ligier-jsp4": { tcLevel: 2, absLevel: 0 },
+  "audi-r8-hit": { tcLevel: 2, absLevel: 1 },
+  "oreca-07": { tcLevel: 4, absLevel: 0 },
+  "vanwall-680": { tcLevel: 3, absLevel: 0 },
+  cat04: { tcLevel: 0, absLevel: 0 },
 };
 
 /** The factory TC and ABS availability and starting levels for `vehicle` under `pro` */

@@ -134,8 +134,14 @@
     "chaparralMore": "3B model {model}, LoD’ler {lods}, kaplamalar {skins}, fizik {physics}, yapılandırma {config}, ses {sound} tarafından",
     "f12007Work": "2007 sezonunun on bir Formula 1 aracının modelleri, kaplamaları, sesi ve fiziği, <a>{author}</a> tarafından",
     "m6Work": "{car} modeli, kaplamaları, sesi ve fiziği, {author} tarafından",
+    "orecaMore": "Temel 3B model {model}, 3B parçalar {parts}, yeniden düzenleme {rework}, aerodinamik ve veriler {data}, lastik verileri {tyres} tarafından",
+    "engineDataBy": "Motor, güç ve elektronik verileri {name} tarafından",
+    "reworkWork": "{car} modelinin elden geçirilmesi, kaplamaları, sesi ve fiziği, {author} tarafından",
     "madeWith": "{name} ile birlikte yapıldı",
     "dashBy": "Gösterge ekranı: {name}",
+    "gearboxBy": "Motosiklet şanzımanı: {name}",
+    "workSoundDataAnimations": "{car}, {author} tarafından; sesi ve fizik verileri {by1} ve {by2}, animasyonları {animations} tarafından",
+    "workDataSoundLiveries": "{car}, {author} tarafından; fizik verileri {data}, sesi {sound}, kaplamaları {liveries} tarafından",
     "lianaWork": "Fizik: “<t>{title}</t>” (<s>{site}</s>), <a>{author}</a> tarafından",
     "sceneryTitle": "Pist kenarı çevresi (RISE Motordrome)",
     "sceneryNote": "Basitleştirildi, dokular yeniden kodlandı, pistin ağaç, çalı ve helikopter noktalarına yerleştirildi. Tribünler ve diğer nesneler projenin kendisine aittir.",
@@ -1321,7 +1327,10 @@
     "folderNote": "Oyunun yanındaki mod klasöründe bulunan paketler de burada listelenir. Birini kaldırmak için klasörünü sil.",
     "launcherFolderNote": "Mod klasöründeki paketler de burada listelenir. Bir paketi eklemek için klasörünü oraya koy, kaldırmak için klasörü sil.",
     "openFolder": "Klasörü aç",
-    "openFailed": "Klasör açılamadı:"
+    "openFailed": "Klasör açılamadı:",
+    "test": "Test et",
+    "testNamed": "Test et: {name}",
+    "testCommand": "Bu klasördeki bir paketi test etmek için depoda <code>{command}</code> komutunu çalıştır."
   },
   "modConvert": {
     "title": "Başka bir oyundan dönüştür",
@@ -1418,7 +1427,12 @@
     "errorGone": "O klasör artık içe aktarma klasöründe değil.",
     "errorNoItem": "O pist veya araç artık orada değil: listeyi yenile.",
     "errorScanning": "Başlatıcı hâlâ içine bakıyor: birazdan tekrar dene.",
-    "noSession": "Dönüştürme yalnızca başlatıcının açtığı oyun penceresinde çalışır. Oyunu başlatıcıdan aç: onu yeniden başlat ya da açılırken yazdırdığı adresi kullan."
+    "noSession": "Dönüştürme yalnızca başlatıcının açtığı oyun penceresinde çalışır. Oyunu başlatıcıdan aç: onu yeniden başlat ya da açılırken yazdırdığı adresi kullan.",
+    "testing": "{name} test ediliyor…",
+    "testingHint": "Oyunun kendi içeriği nasıl denetleniyorsa öyle: arabaları sürülür, pistlerinde yapay zekâ tur atar. Her biri yaklaşık bir dakika sürer.",
+    "tested": "{name} denetimleri geçti.",
+    "testFailed": "{name} denetimleri geçemedi:",
+    "testFound": "Testin bulguları:"
   },
   "browserAdvice": {
     "softwareTitle": "Oyun CPU ile çiziliyor",
@@ -1437,6 +1451,8 @@
     "gotIt": "Anladım"
   },
   "showroom": {
+    "openPanels": "Kapıları aç",
+    "closePanels": "Kapıları kapat",
     "back": "Geri",
     "done": "Tamam",
     "actions": "Showroom eylemleri",

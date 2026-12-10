@@ -1196,7 +1196,8 @@ export interface TrackMetaExtras {
    * `cutBoxes` / `cutMaterials`: scan geometry standing on the racing line, left out at load (scenery-cuts.ts);
    * `conformSurfaces`: the off-road collider bands and the visual road are fitted to `Track_Surface_Road` at load
    * (TrackColliderQuery.ts), for converted circuits whose surfaces don't meet the road edge as exported, and the bands
-   * are taken off the road where they lie on it;
+   * are taken off the road where they lie on it; `scanRunoff`: the run-off, gravel and grass bands lie on the mod's
+   * own heights from the road's edge and are left as they are (only the road collider is fitted);
    * `scenery`: scenery files drawn with the circuit (instanced trees: scenery-instances.ts);
    * `barrierMeshes`: drawn barriers the converted circuit gives no collider (Monaco's Armco ends and orange blocks),
    * by mesh name: the cars hit them and the racing line keeps clear of them as of the `Track_Collider_Wall_*` walls
@@ -1207,6 +1208,7 @@ export interface TrackMetaExtras {
     cutBoxes?: SceneryCutBox[];
     cutMaterials?: string[];
     conformSurfaces?: boolean;
+    scanRunoff?: boolean;
     scenery?: string[];
     barrierMeshes?: string[];
     noShadowMeshes?: string[];

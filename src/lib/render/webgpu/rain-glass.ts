@@ -21,6 +21,9 @@ import { flipToTexture, hash as hash12, nodeMaterial, writeWater } from "./effec
  *            rain adds to it, the air dries it, the drops' trails add to it; where the blade passed, a thin sheet is
  *            left that beads back over a second or two, with streaks where a worn blade leaves more
  *
+ * The five go out as one dispatch a step (`stepPasses`), so the step costs one command encoder and one submit
+ * rather than five.
+ *
  * The film is written to a texture the fine-bead material reads (R wetness, G the wipe count, B the sheet, A the
  * streaks), drawn into the map with the drops. Everything reading the map (the glass, the blade, the extras of
  * Ultra's glass in effects.ts) is shared with the CPU path.
@@ -367,6 +370,15 @@ export function createRainGlass(renderer: THREE.WebGPURenderer, opts: RainGlassO
     textureStore(filmStore, ivec2(fx, fy), vec4(f.x, f.y.mul(256.0 / 255.0), f.z, f.w));
   })().compute(FILM_W * FILM_H);
 
+  /*
+   * The step's five passes as one dispatch. `renderer.compute(array)` records them all into a single command encoder
+   * and a single compute pass, and submits once, instead of an encoder, a pass and a submit each (three's
+   * WebGPUBackend beginCompute/finishCompute). Order is kept — a compute pass runs its dispatches one after the other,
+   * and what one writes the next reads — which is what the chain of grid, merge, move and film needs. The array is
+   * held, not built each step: three keys the pass's encoder off it.
+   */
+  const stepPasses = [clearPass, insertPass, mergePass, movePass, filmPass];
+
   // --- Drawing into the water map ---------------------------------------------------------------------------------
   const waterU: FxUniforms = { uReversed: opts.reversed, uSlopeRange: { value: opts.slopeRange } };
 
@@ -522,11 +534,7 @@ export function createRainGlass(renderer: THREE.WebGPURenderer, opts: RainGlassO
         uReach.value.set(sw.inner, sw.outer);
         uSweepRad.value.set(THREE.MathUtils.degToRad(sw.fromDeg), THREE.MathUtils.degToRad(sw.toDeg));
       }
-      void gpu.compute(clearPass);
-      void gpu.compute(insertPass);
-      void gpu.compute(mergePass);
-      void gpu.compute(movePass);
-      void gpu.compute(filmPass);
+      void gpu.compute(stepPasses);
     },
     dispose(): void {
       dropGeometry.dispose();

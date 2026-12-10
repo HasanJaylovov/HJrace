@@ -380,7 +380,10 @@ whole first use takes under a minute. The folder, the downloads and the programs
   run: it is only the importer's input.
 - The environment is the launcher's own, not the player's: `PATH` starts with the toolchain's Node and uv, and only
   what a program needs to start (home, temporary folder, language, Windows' system folders) is kept from the player's;
-  `NODE_OPTIONS`, `PYTHONPATH`, uv settings and the like are not passed on.
+  `NODE_OPTIONS`, `PYTHONPATH`, uv settings and the like are not passed on. The launcher adds its own address as
+  `LIBRECORSA_SITE`. A car's wheel-force fit reads RISE Motordrome's track data from there (the site mirror, which
+  keeps it for offline play), else from librecorsa.org, holding it in memory only. Hosted circuits are never shipped in
+  the converter.
 - Its output goes to the job's log only (the last 2000 lines), which the panel shows under "Details".
 - Stopping it stops its whole process tree. On macOS and Linux the group is asked to end, and killed 5 s later if
   it hasn't; the kill is called off once the program has ended, since a group with nothing left frees its id for
@@ -399,12 +402,13 @@ whole first use takes under a minute. The folder, the downloads and the programs
 | --------------------------------- | --------------------------------------------------------------- |
 | `GET /__launcher`                 | who answers (`{ "app": "librecorsa-launcher", "version": …, "imports": true, "session": <this request holds it> }`) |
 | `GET /__launcher/open?code=<code>` | sets the session cookie for a good code (once), then on to `/play`  |
-| `GET /__launcher/imports`         | the import folder, each entry's kind, the converter and the toolchain's state, the last job, `features` (`items`, `upload`, `lines`), each entry's items |
+| `GET /__launcher/imports`         | the import folder, each entry's kind, the converter and the toolchain's state, the last job, `features` (`items`, `upload`, `lines`, `test`), each entry's items |
 | `POST /__launcher/import-file`    | put an archive in the import folder: raw body (`application/octet-stream`), its name URI-encoded in `X-LibreCorsa-File`; only archives it can read, by their first bytes; 32 GiB at most; `201` |
 | `POST /__launcher/toolchain`      | start the first-use download (`202`, then poll)                 |
 | `POST /__launcher/convert`        | start a conversion: `{ "folder": "<name in import/>", "item": "<path in it>", "lines": "<mode>" }` (the item is optional; `lines`, `quick`, `good` or `best`, is how long its circuits' racing lines are searched for: none, the light search, or the full one; without it `good`) |
 | `GET /__launcher/convert`         | the running or last job: steps (one per `==>`), progress per step, warnings, summary, reason, licence notes, packages, problems, log tail |
 | `POST /__launcher/convert/cancel` | stop the running job                                             |
+| `POST /__launcher/test`           | test a package in the mods folder: `{ "package": "<id>" }` runs `mod-tool.mjs test <mods>/<id>` as a job (`202`, then poll `GET /__launcher/convert`): its cars driven, their sound's level, an AI lap of each circuit; the job's `results` are its findings (`result:` lines), `problems` what fails it (`problem:`), and `summary` or `reason` its last word. It reads the package and writes nothing (a launcher whose `features` list `test`) |
 | `POST /__launcher/open-folder`    | open a folder of the player's: `{ "folder": "mods" \| "import" }` (no path: only those two, by name) |
 | `POST /__launcher/alive`          | a page of the game is open: `{ "page": "<random id>", "closing": false }` ([Quitting](#quitting-with-the-window)) |
 | `GET /__launcher/update`          | the update's state: `none`, `downloading`, `ready`, `available` or `failed`, with the version |

@@ -2308,10 +2308,20 @@ export class F12026CarSim implements SimulatorCar {
     return id === 'lc26' ||
       id === 'lc25' ||
       id === 'amg-gt3' ||
+      id === 'lc-gt3' ||
       id === 'bmw-m6-gt3' ||
+      id === 'mx5-gt4' ||
+      id === 'aston-vantage-gte' ||
+      id === 'porsche-911-rsr' ||
+      id === 'ferrari-488-gte' ||
+      id === 'nissan-gtr-gt1' ||
       id === 'liana' ||
       id === 'mtr-496r' ||
       id === 'zonda-c12r' ||
+      id === 'ligier-jsp4' ||
+      id === 'audi-r8-hit' ||
+      id === 'oreca-07' ||
+      id === 'vanwall-680' ||
       id === 'lc-lmdh' ||
       id === 'nissan-r33-jgtc' ||
       id === 'nissan-r32-jtcc' ||
@@ -2320,7 +2330,9 @@ export class F12026CarSim implements SimulatorCar {
       id === 'chaparral-2d' ||
       id === 'chaparral-2d-67' ||
       id === 'porsche-934-rsr' ||
+      id === 'copa-montana' ||
       id === 'f1-2007' ||
+      id === 'cat04' ||
       id === 'ka100'
       ? id
       : 'f12026-car';
@@ -4635,7 +4647,12 @@ export class F12026CarSim implements SimulatorCar {
     this.worldQuaternion.copy(v.quaternion);
     this.worldVelocity.copy(v.velocity);
     this.vyMs = 0;
-    this.yawRateRadS = yawRateRadS;
+    // The rail's yaw rate is the body's angular velocity about world up (+ turning left); the car reports it + turning
+    // right (`bodyYawRate`), as the field's spin judge (`ai-car-control.ts`) and contacts read it. Passed on as it came,
+    // a car on the rail read as yawing against the road through every corner, ~2·v·κ off it: at Istanbul's last
+    // chicane or Monaco's tunnel chicane past the judge's 1.6 rad/s, so a leader on the rail "spun" there and was handed
+    // back to the full physics mid-corner, braking as a spinning car does
+    this.yawRateRadS = -yawRateRadS;
     this.steerAngleNorm = clamp(-steerRad / Math.max(1e-3, v.maxSteerRad), -1, 1);
     this.steerCmd = this.steerAngleNorm;
     const cgH = this.config.chassis.cgHeight;
@@ -4947,6 +4964,8 @@ export class F12026CarSim implements SimulatorCar {
     tr.place(laneM, offsetM);
     this.vehicle.driveKinematic(x, z, yawRad, speedMs);
     this.syncPose();
+    // Its speed as driven (no step runs the telemetry meanwhile): standing in the box reads 0, as a room's host judges stops by it
+    this.telemetry.speedKmh = Math.max(0, speedMs) * 3.6;
   }
 
   /** Out of the pit lane and back on the road at `x`/`z`, rolling at `speedMs`: the physics drive the car again */

@@ -134,8 +134,14 @@
     "chaparralMore": "Modelo 3D por {model}, LoDs por {lods}, skins por {skins}, física por {physics}, configuração por {config}, som por {sound}",
     "f12007Work": "Modelos, pinturas, som e física dos onze carros de Fórmula 1 de 2007 por <a>{author}</a>",
     "m6Work": "Modelo, pinturas, som e física do {car} por {author}",
+    "orecaMore": "Modelo 3D base por {model}, peças 3D por {parts}, retrabalho por {rework}, aerodinâmica e dados por {data}, dados dos pneus por {tyres}",
+    "engineDataBy": "Dados de motor, potência e eletrônica por {name}",
+    "reworkWork": "Modelo retrabalhado, pinturas, som e física do {car} por {author}",
     "madeWith": "Feito com {name}",
     "dashBy": "Tela do painel por {name}",
+    "gearboxBy": "Câmbio de moto por {name}",
+    "workSoundDataAnimations": "{car} por {author}, som e dados de física por {by1} e {by2}, animações por {animations}",
+    "workDataSoundLiveries": "O {car} por {author}, seus dados de física por {data}, seu som por {sound} e suas pinturas por {liveries}",
     "lianaWork": "Física de “<t>{title}</t>” (<s>{site}</s>) por <a>{author}</a>",
     "sceneryTitle": "Cenário de pista (RISE Motordrome)",
     "sceneryNote": "Simplificado, texturas recodificadas, colocado nos pontos de árvores, arbustos e helicópteros do circuito. As arquibancadas e outros objetos são do próprio projeto.",
@@ -1321,7 +1327,10 @@
     "folderNote": "Os pacotes da pasta de mods ao lado do jogo também aparecem aqui. Para remover um, apague a pasta dele.",
     "launcherFolderNote": "Os pacotes da sua pasta de mods também aparecem aqui. Coloque a pasta de um pacote lá para adicioná-lo e apague-a para removê-lo.",
     "openFolder": "Abrir pasta",
-    "openFailed": "Não foi possível abrir a pasta:"
+    "openFailed": "Não foi possível abrir a pasta:",
+    "test": "Testar",
+    "testNamed": "Testar {name}",
+    "testCommand": "Para testar um pacote desta pasta, rode <code>{command}</code> no repositório."
   },
   "modConvert": {
     "title": "Converter de outro jogo",
@@ -1418,7 +1427,12 @@
     "errorGone": "Essa pasta não está mais na pasta de importação.",
     "errorNoItem": "Esse circuito ou carro não está mais lá: atualize a lista.",
     "errorScanning": "O launcher ainda está verificando o conteúdo: tente novamente em instantes.",
-    "noSession": "A conversão só funciona na janela do jogo que o launcher abriu. Abra o jogo pelo launcher: inicie-o de novo ou use o endereço que ele mostrou ao iniciar."
+    "noSession": "A conversão só funciona na janela do jogo que o launcher abriu. Abra o jogo pelo launcher: inicie-o de novo ou use o endereço que ele mostrou ao iniciar.",
+    "testing": "Testando {name}…",
+    "testingHint": "Seus carros são pilotados e seus circuitos percorridos pela IA, como os do próprio jogo são verificados: cerca de um minuto cada.",
+    "tested": "{name} passa nas verificações.",
+    "testFailed": "{name} não passa nas verificações:",
+    "testFound": "O que o teste encontrou:"
   },
   "browserAdvice": {
     "softwareTitle": "O jogo está sendo desenhado pela CPU",
@@ -1437,6 +1451,8 @@
     "gotIt": "Entendi"
   },
   "showroom": {
+    "openPanels": "Abrir portas",
+    "closePanels": "Fechar portas",
     "back": "Voltar",
     "done": "Concluído",
     "actions": "Ações do showroom",

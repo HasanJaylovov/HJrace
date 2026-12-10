@@ -8,10 +8,14 @@ import type { AssistPreset, VehicleModelId } from "@/types/f1";
 import { lapConditionsNow, WET_LAP_WATER_MM } from "@/lib/sim/lap-types";
 import type { SimRealism } from "@/lib/sim/sim-realism";
 import { pageBuild } from "@/lib/build-id";
+import { isInstalledApp } from "@/lib/install-app";
+import { browserFamily } from "@/lib/render/browser-advice";
+import { APPLE_APP, isStoreBuild } from "@/lib/store-mode";
+import { isStandaloneHeadset } from "@/lib/vr/headset";
 import { getOnlineConfig, watchOnlineConfig } from "./online-config";
 import { takeStretchFrames } from "@/lib/render/frame-stats";
 import { sendUsage, UsageClock, type PauseUse, type UsageExtras, type UsageMode } from "./usage";
-import { usageFramesOf, usageRenderNow } from "./usage-render";
+import { coresBand, ramBand, takeUsageStretchExtras, usageChannelOf, usageFramesOf, usageRenderNow } from "./usage-render";
 import { USAGE_BUILD_RE } from "./usage-modes";
 import { challengeAt, challengeCompound, fitsChallenge } from "./weekly-challenge";
 
@@ -39,15 +43,40 @@ export interface UsageState {
   enabled?: boolean;
 }
 
-/** The kind of screen: a fine pointer is a desktop; a coarse one a phone below 600 px on its short side, else a tablet */
-export function usageDevice(coarse: boolean, shortSidePx: number): NonNullable<UsageExtras["device"]> {
+/** The kind of screen: standalone VR headsets are `vr`; fine pointer is `desktop`; coarse is `phone` below 600 px else `tablet` */
+export function usageDevice(coarse: boolean, shortSidePx: number, standaloneVr = false): NonNullable<UsageExtras["device"]> {
+  if (standaloneVr) return "vr";
   if (!coarse) return "desktop";
   return shortSidePx < 600 ? "phone" : "tablet";
 }
 
 function deviceNow(): UsageExtras["device"] {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
-  return usageDevice(window.matchMedia("(pointer: coarse)").matches, Math.min(window.screen.width, window.screen.height));
+  if (typeof window === "undefined") return undefined;
+  if (isStandaloneHeadset()) return "vr";
+  if (typeof window.matchMedia !== "function") return undefined;
+  return usageDevice(window.matchMedia("(pointer: coarse)").matches, Math.min(window.screen.width, window.screen.height), false);
+}
+
+/** Coarse hardware & app channel bands read from the browser environment (never identifying) */
+function envExtrasNow(): Pick<UsageExtras, "ram" | "cores" | "channel" | "engine"> {
+  if (typeof navigator === "undefined") return {};
+  const nav = navigator as Navigator & { deviceMemory?: number; userAgentData?: { brands?: readonly { brand: string }[] } };
+  const ram = ramBand(nav.deviceMemory);
+  const cores = coresBand(nav.hardwareConcurrency);
+  const engine = browserFamily(nav.userAgent ?? "", nav.userAgentData?.brands);
+  const channel = usageChannelOf({
+    appleApp: APPLE_APP,
+    storeBuild: isStoreBuild(),
+    installed: isInstalledApp(),
+    userAgent: nav.userAgent ?? "",
+    hostname: typeof window !== "undefined" ? window.location.hostname : undefined,
+  });
+  return {
+    ...(ram ? { ram } : {}),
+    ...(cores ? { cores } : {}),
+    channel,
+    engine,
+  };
 }
 
 /** The deployed build: its commit from the page (src/lib/build-id.ts); a local build has none */
@@ -130,11 +159,23 @@ export function useUsageCounter(state: UsageState): void {
     // not), their band also with the kind of screen
     const clock = new UsageClock(
       (line) => {
-        if (usageOn && stateRef.current?.enabled !== false)
-          sendUsage({ ...line, ...extrasRef.current, ...usageRenderNow(), ...usageFramesOf(takeStretchFrames(), extrasRef.current.device) });
+        if (usageOn && stateRef.current?.enabled !== false) {
+          const render = usageRenderNow();
+          sendUsage({
+            ...line,
+            ...extrasRef.current,
+            ...envExtrasNow(),
+            ...render,
+            ...takeUsageStretchExtras(true),
+            ...usageFramesOf(takeStretchFrames(), extrasRef.current.device, render.quality),
+          });
+        }
       },
       undefined,
-      () => void takeStretchFrames(),
+      () => {
+        void takeStretchFrames();
+        void takeUsageStretchExtras(false);
+      },
     );
     clockRef.current = clock;
     activeClock = clock;

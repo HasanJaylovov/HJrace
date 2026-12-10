@@ -217,10 +217,20 @@ console.log("Fuel load");
     lc25: 35,
     "f12026-car": 35,
     "amg-gt3": 30,
+    "lc-gt3": 30,
     "bmw-m6-gt3": 22,
+    "mx5-gt4": 15,
+    "aston-vantage-gte": 22,
+    "porsche-911-rsr": 22,
+    "ferrari-488-gte": 22,
+    "nissan-gtr-gt1": 22,
     liana: 22,
     "mtr-496r": 22,
     "zonda-c12r": 37,
+    "ligier-jsp4": 15,
+    "audi-r8-hit": 15,
+    "oreca-07": 22,
+    "vanwall-680": 19,
     "lc-lmdh": 28,
     "nissan-r33-jgtc": 30,
     "nissan-r32-jtcc": 22,
@@ -229,9 +239,11 @@ console.log("Fuel load");
     "chaparral-2d": 22,
     "chaparral-2d-67": 22,
     "porsche-934-rsr": 22,
+    "copa-montana": 15,
     "f1-2007": 35,
-    // Its own garage began with the fuel setting
+    // Their own garages began with the fuel setting
     ka100: 2.2,
+    cat04: 3.7,
   };
   // A setup saved before the fuel setting: no fuel field at all
   const { fuelDeltaKg: _drop, ...modern } = DEFAULT_CHASSIS_SETUP;
