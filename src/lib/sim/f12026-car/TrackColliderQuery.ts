@@ -1747,6 +1747,47 @@ export type RoadFacing = (x: number, z: number, nx: number, nz: number) => boole
 /** Predicate returning true when a generated wall-collider segment (ax, az) -> (bx, bz) should be omitted */
 export type WallSegmentFilter = (ax: number, az: number, bx: number, bz: number) => boolean;
 
+/**
+ * Drawn barriers made walls within part of a circuit only (track data `mesh.barrierAreas`): a mesh drawn round the whole
+ * circuit that the converted circuit gives no collider in one place. Jeddah's concrete walls and TecPro beside its pit
+ * entry and exit, behind its pit wall from the lap, had none (issue #426)
+ */
+export interface DrawnBarrierArea {
+  /** Mesh names, matched as `barrierMeshes` are (a mesh's `name` or its exported `name_chunkN` parts) */
+  meshes: readonly string[];
+  /** The area: a polygon of [x, z] points in the circuit's world (m). A face is a wall when its middle lies inside */
+  within: readonly (readonly [number, number])[];
+}
+
+/** An area's polygon as flat coordinates, with its bounding box: most of a circuit-wide mesh's faces lie outside it */
+interface AreaPolygon {
+  xs: Float64Array;
+  zs: Float64Array;
+  minX: number;
+  minZ: number;
+  maxX: number;
+  maxZ: number;
+}
+
+function areaPolygon(within: DrawnBarrierArea['within']): AreaPolygon {
+  const xs = Float64Array.from(within, (p) => p[0]);
+  const zs = Float64Array.from(within, (p) => p[1]);
+  return { xs, zs, minX: Math.min(...xs), minZ: Math.min(...zs), maxX: Math.max(...xs), maxZ: Math.max(...zs) };
+}
+
+/** Whether (x, z) lies inside one of the polygons (even-odd rule) */
+function insideAreas(x: number, z: number, polys: readonly AreaPolygon[]): boolean {
+  for (const { xs, zs, minX, minZ, maxX, maxZ } of polys) {
+    if (x < minX || x > maxX || z < minZ || z > maxZ) continue;
+    let inside = false;
+    for (let i = 0, j = xs.length - 1; i < xs.length; j = i++) {
+      if (zs[i] > z !== zs[j] > z && x < ((xs[j] - xs[i]) * (z - zs[i])) / (zs[j] - zs[i]) + xs[i]) inside = !inside;
+    }
+    if (inside) return true;
+  }
+  return false;
+}
+
 /** Minimal pit-lane shape needed to clear blocking wall collider segments at entry, exit, lane and boxes */
 export interface PitLaneWallMask {
   readonly px: ArrayLike<number>;
@@ -1968,8 +2009,9 @@ export class TrackWallQuery implements WallQuery {
   private queryId = 0;
 
   /**
-   * Every node with `userData.collider === 'wall'` (or named `Track_Collider_Wall_*`) under the track root, and the
-   * drawn barriers named in `barrierMeshes` (a mesh `name` or its exported `name_chunkN` parts).
+   * Every node with `userData.collider === 'wall'` (or named `Track_Collider_Wall_*`) under the track root, the
+   * drawn barriers named in `barrierMeshes` (a mesh `name` or its exported `name_chunkN` parts), and those named in
+   * `barrierAreas` within their areas.
    * `excludeSegment`, when provided, omits generated wall-collider segments that match (e.g. pit-lane entry/exit
    * return panels) while keeping drawn barriers untouched.
    */
@@ -1977,20 +2019,43 @@ export class TrackWallQuery implements WallQuery {
     root: THREE.Object3D,
     barrierMeshes: readonly string[] = [],
     facesRoad?: RoadFacing,
-    excludeSegment?: WallSegmentFilter
+    excludeSegment?: WallSegmentFilter,
+    barrierAreas: readonly DrawnBarrierArea[] = []
   ): TrackWallQuery {
     root.updateMatrixWorld(true);
     const walls: THREE.Object3D[] = [];
     const drawn = new Set<THREE.Object3D>();
-    const barrier = (name: string) => barrierMeshes.some((b) => name === b || (name.startsWith(`${b}_chunk`) && /^\d+$/.test(name.slice(b.length + 6))));
+    const within = new Map<THREE.Object3D, DrawnBarrierArea['within'][]>();
+    const named = (names: readonly string[], name: string) =>
+      names.some((b) => name === b || (name.startsWith(`${b}_chunk`) && /^\d+$/.test(name.slice(b.length + 6))));
+    const areaBoxes = barrierAreas.map((a) => {
+      const xs = a.within.map((p) => p[0]);
+      const zs = a.within.map((p) => p[1]);
+      return { minX: Math.min(...xs), minZ: Math.min(...zs), maxX: Math.max(...xs), maxZ: Math.max(...zs) };
+    });
+    const box = new THREE.Box3();
     root.traverse((obj) => {
       if (obj.userData?.collider === 'wall' || obj.name.startsWith('Track_Collider_Wall')) walls.push(obj);
-      else if (barrierMeshes.length && obj instanceof THREE.Mesh && barrier(obj.name)) {
+      else if ((barrierMeshes.length || barrierAreas.length) && obj instanceof THREE.Mesh) {
+        // A mesh named whole is a wall everywhere; else only within the areas that name it and that its box meets
+        const whole = named(barrierMeshes, obj.name);
+        let areas: DrawnBarrierArea['within'][] = [];
+        if (!whole && barrierAreas.some((a) => named(a.meshes, obj.name))) {
+          box.setFromObject(obj);
+          areas = barrierAreas
+            .filter((a, i) => {
+              const b = areaBoxes[i];
+              return named(a.meshes, obj.name) && box.min.x <= b.maxX && box.max.x >= b.minX && box.min.z <= b.maxZ && box.max.z >= b.minZ;
+            })
+            .map((a) => a.within);
+        }
+        if (!whole && !areas.length) return;
         walls.push(obj);
         drawn.add(obj);
+        if (areas.length) within.set(obj, areas);
       }
     });
-    return new TrackWallQuery(walls, { drawn, facesRoad, excludeSegment });
+    return new TrackWallQuery(walls, { drawn, facesRoad, excludeSegment, within });
   }
 
   /** The walls rebuilt from their data (`toBuffers`), e.g. in a worker */
@@ -2007,11 +2072,16 @@ export class TrackWallQuery implements WallQuery {
    * `drawn`: barriers drawn for the eye, not built as colliders. A solid one (a rail with a back, a top and end caps)
    * keeps only its upright faces at least DRAWN_BARRIER_MIN_FACE_M long (or at least DRAWN_BARRIER_MIN_RUN_FACE_M in a
    * run at least DRAWN_BARRIER_MIN_RUN_M long), and of those (with `facesRoad`) the ones facing the road, as a collider wall is
-   * built: one face, along the road
+   * built: one face, along the road. `within`: a drawn barrier's areas, where it has any: its faces outside them are no wall
    */
   constructor(
     objects: THREE.Object3D[] | TrackWallBuffers,
-    drawnBarriers?: { drawn: ReadonlySet<THREE.Object3D>; facesRoad?: RoadFacing; excludeSegment?: WallSegmentFilter }
+    drawnBarriers?: {
+      drawn: ReadonlySet<THREE.Object3D>;
+      facesRoad?: RoadFacing;
+      excludeSegment?: WallSegmentFilter;
+      within?: ReadonlyMap<THREE.Object3D, readonly DrawnBarrierArea['within'][]>;
+    }
   ) {
     if (!Array.isArray(objects)) {
       this.segments = objects.segments;
@@ -2035,6 +2105,8 @@ export class TrackWallQuery implements WallQuery {
     for (const obj of objects) {
       obj.updateWorldMatrix(true, true);
       const drawn = drawnBarriers?.drawn.has(obj) === true;
+      const within = drawn ? drawnBarriers?.within?.get(obj) : undefined;
+      const areas = within?.map(areaPolygon);
       obj.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
         const geom = o.geometry as THREE.BufferGeometry;
@@ -2045,11 +2117,14 @@ export class TrackWallQuery implements WallQuery {
         for (let i = 0; i + 2 < n; i += 3) {
           for (let k = 0; k < 3; k++) p[k].fromBufferAttribute(pos, index ? index.getX(i + k) : i + k).applyMatrix4(o.matrixWorld);
           if (drawn) {
+            const cx = (p[0].x + p[1].x + p[2].x) / 3;
+            const cz = (p[0].z + p[1].z + p[2].z) / 3;
+            if (areas && !insideAreas(cx, cz, areas)) continue;
             e1.subVectors(p[1], p[0]).cross(e2.subVectors(p[2], p[0]));
             const len = e1.length();
             if (!(len > 0) || Math.abs(e1.y) / len > DRAWN_BARRIER_MAX_NORMAL_Y) continue;
             const facing = drawnBarriers?.facesRoad;
-            if (facing && !facing((p[0].x + p[1].x + p[2].x) / 3, (p[0].z + p[1].z + p[2].z) / 3, e1.x / len, e1.z / len)) continue;
+            if (facing && !facing(cx, cz, e1.x / len, e1.z / len)) continue;
           }
           let best = -1;
           let ia = 0;
