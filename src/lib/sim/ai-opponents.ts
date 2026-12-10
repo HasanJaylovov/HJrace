@@ -393,10 +393,11 @@ export interface RacecraftParams {
   planAids: number;
   /**
    * Under the VSC every car holds station behind the nearest car up the road, wherever that car is across it, at least
-   * `VSC_HOLD_GAP_S` back, until the green flag (vsc.ts: no overtaking). A hazard (stopped, spun, crawling, retired), a
-   * car in the pit lane or past the flag holds no place, nor does the player's car against a car it owes a place back
-   * to. 0: off, only a car in its path is followed: one at its own, quicker VSC pace drove past the player's car off
-   * the AI's line, the player keeping a positive delta (#443)
+   * `VSC_HOLD_GAP_S` back, until the green flag (vsc.ts: no overtaking), and an AI car runs no quicker than its own VSC
+   * reference pace (the one the player's delta is judged by). A hazard (stopped, spun, crawling, retired), a car in the
+   * pit lane or past the flag holds no place, nor does the player's car against a car it owes a place back to. 0: off,
+   * only a car in its path is followed, and the AI cars ran the straights over their reference: they caught and drove
+   * past the player's car off their line, the player keeping a positive delta (#443)
    */
   vscHold: number;
 }
@@ -3849,6 +3850,11 @@ export class AiOpponentField implements AiRace {
       const vscPace = vscActive ? VSC_PACE_SHARE : 1;
       const yellowLift = Math.min(vscPace, yellowFlag === 2 ? DOUBLE_YELLOW_PACE : yellowFlag > 0 ? YELLOW_PACE : 1);
       if (vscActive) speedCap = Math.min(speedCap, vscReferenceSpeedMs(sample.optimalSpeedKmh));
+      // ... and no quicker than its own VSC pace, the one the player's delta is judged by (`updateVsc`). At the share of its
+      // plan's limit alone it ran the straights at the share of its top speed, its limit there, while the player's
+      // reference climbs with the car's real speed out of the corner: 10-25 % over it, closing on a player who kept a
+      // positive delta (#443)
+      if (vscActive && this.rc.vscHold > 0) speedCap = Math.min(speedCap, vscReferenceSpeedMs(this.ownSpeedMs(car) * 3.6));
       // Making a pass stick: a little more into the corner (a later brake, more speed) once pulling alongside
       const passing = craft.passTargetId !== null && ahead !== null && aheadGap < CAR_LEN_M * 1.6 && !passBlocked;
       const attackPush = passing ? 1 + this.rc.attackPush * (1 + Math.max(0, this.aggressionOf(car))) : 1;
