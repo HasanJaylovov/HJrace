@@ -116,7 +116,7 @@ export function defaultGtTyreBrand(carId: CarId | string, classId?: CarClassId):
   const mapped = DEFAULT_CAR_GT_TYRE_BRAND[carId as CarId];
   if (mapped) return mapped;
   if (classId === "gt3") return "pirelli";
-  if (classId === "proto") return "michelin";
+  if (classId === "hypercar" || classId === "proto") return "michelin";
   if (classId === "classic" || classId === "stock") return "goodyear";
   return null;
 }

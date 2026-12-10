@@ -175,7 +175,7 @@ const startOf = (trackId: string) => ({
   check('bundle: another version is refused whole', (() => { const d = decodeBundle(older); return !d.ok && d.reason === 'version'; })());
   check('bundle: a cut-off or miscounted one is refused whole', !decodeBundle(short).ok && !decodeBundle(lying).ok && statePacketsOf(short).length === 0);
   check('bundle: a lone packet still reads as one', statePacketsOf(lean[0]).length === 1 && !isBundle(lean[0]) && isBundle(one[0]));
-  check('protocol 5: an older game\'s lone packet is refused (its first byte)', (() => { const b = new Uint8Array(lean[0]).slice(); b[0] = 4; const d = decodeState(b, memory); return !d.ok && d.reason === 'version'; })());
+  check('an older game\'s lone packet is refused (its first byte)', (() => { const b = new Uint8Array(lean[0]).slice(); b[0] = PROTOCOL_VERSION - 1; const d = decodeState(b, memory); return !d.ok && d.reason === 'version'; })());
 }
 
 // 1. Packet validation ------------------------------------------------------------------------------------------------

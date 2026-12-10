@@ -56,7 +56,7 @@ function check(name: string, fn: () => string | void): void {
 interface FleetEntry {
   id: VehicleModelId;
   cfg: CarPhysicsConfig;
-  carClass: 'f1' | 'proto' | 'gt3' | 'touring' | 'stock' | 'classic' | 'road';
+  carClass: 'f1' | 'hypercar' | 'proto' | 'gt3' | 'touring' | 'stock' | 'classic' | 'road';
   assisted: boolean;
 }
 
@@ -65,11 +65,11 @@ const FLEET: readonly FleetEntry[] = [
   { id: 'lc26', cfg: LC26_CAR_CONFIG as unknown as CarPhysicsConfig, carClass: 'f1', assisted: true },
   { id: 'lc25', cfg: LC25_CAR_CONFIG as unknown as CarPhysicsConfig, carClass: 'f1', assisted: true },
   { id: 'f1-2007', cfg: F12007_CONFIG as unknown as CarPhysicsConfig, carClass: 'f1', assisted: true },
-  { id: 'lc-lmdh', cfg: LC_LMDH_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
+  { id: 'lc-lmdh', cfg: LC_LMDH_CONFIG as unknown as CarPhysicsConfig, carClass: 'hypercar', assisted: true },
   { id: 'mtr-496r', cfg: MTR_496R_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
   { id: 'zonda-c12r', cfg: ZONDA_C12R_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
   { id: 'ligier-jsp4', cfg: LIGIER_JSP4_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
-  { id: 'audi-r8-hit', cfg: AUDI_R8_HIT_CONFIG as unknown as CarPhysicsConfig, carClass: 'proto', assisted: true },
+  { id: 'audi-r8-hit', cfg: AUDI_R8_HIT_CONFIG as unknown as CarPhysicsConfig, carClass: 'hypercar', assisted: true },
   { id: 'amg-gt3', cfg: AMG_GT3_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
   { id: 'bmw-m6-gt3', cfg: BMW_M6_GT3_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },
   { id: 'mx5-gt4', cfg: MX5_GT4_CONFIG as unknown as CarPhysicsConfig, carClass: 'gt3', assisted: true },

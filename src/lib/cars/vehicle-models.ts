@@ -223,7 +223,7 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
   // iballobar13's R8: its only body is its ported GLB, which brings its own cameras
   "audi-r8-hit": {
     id: "audi-r8-hit",
-    classId: "proto",
+    classId: "hypercar",
     createSim: (track, trackRoot) => createAudiR8HitSim(track, trackRoot),
     limiterRpm: AUDI_R8_HIT_CONFIG.gearbox.gears.redline_rpm,
     telemetryMaxRpm: 10000,
@@ -235,7 +235,7 @@ export const VEHICLE_MODELS: Readonly<Record<VehicleModelId, VehicleModel>> = {
   },
   "lc-lmdh": {
     id: "lc-lmdh",
-    classId: "proto",
+    classId: "hypercar",
     createSim: (track, trackRoot) => createLcLmdhSim(track, trackRoot),
     limiterRpm: LC_LMDH_CONFIG.gearbox.gears.redline_rpm,
     telemetryMaxRpm: 9000,

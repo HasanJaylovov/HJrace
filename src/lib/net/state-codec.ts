@@ -40,8 +40,10 @@
 /**
  * Bumped on every change to what goes over the wire; a room's host and the race server refuse any other.
  * 5: relays send bundles (several cars' packets in one message, below), and a big room's cars go through its server
+ * 6: the Hypercar class (`hypercar`: the LC-LMDH and the R8 Hypercar) leaves the prototypes (`proto`), so a room's or a
+ *    race's class means other cars than an older game reads it to
  */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 const FLAG_HAZARD = 1;
 const FLAG_RACE = 2;

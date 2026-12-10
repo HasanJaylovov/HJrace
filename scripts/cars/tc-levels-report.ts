@@ -86,7 +86,7 @@ export const TC_CARS: Record<VehicleModelId, (t: BuiltTrackData, root?: THREE.Ob
 };
 
 /** The slow and the fast corner's speed (km/h) per class */
-const CORNERS: Record<string, [number, number]> = { f1: [75, 170], gt3: [65, 150], proto: [70, 165], classic: [60, 140], road: [45, 110] };
+const CORNERS: Record<string, [number, number]> = { f1: [75, 170], gt3: [65, 150], hypercar: [70, 165], proto: [70, 165], classic: [60, 140], road: [45, 110] };
 /** In heavy rain the corners are taken at 75 % of the dry speed */
 const WET_SPEED_SHARE = 0.75;
 export const cornersOf = (id: VehicleModelId, wet = false): [number, number] => {

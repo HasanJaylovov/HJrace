@@ -78,7 +78,7 @@ interface CabinProfile {
   roofFrontAheadOfEyeM: number;
 }
 
-/** A closed prototype's cabin */
+/** A closed prototype's cabin, the Hypercars' and the other prototypes' */
 const PROTOTYPE_CABIN: CabinProfile = {
   defaultEye: [0.22, 0.82, -0.25],
   halfWidthM: 0.68,
@@ -99,6 +99,8 @@ const CABIN_CLASS_PROFILES: Readonly<Record<Exclude<CarClassId, "f1" | "fs">, Ca
     frontAheadOfEyeM: 0.96,
     roofFrontAheadOfEyeM: 0.48,
   },
+  // The Hypercars were prototypes until their class was split off; both keep the one cabin
+  hypercar: PROTOTYPE_CABIN,
   proto: PROTOTYPE_CABIN,
   // A stock car's cabin: a road body's glasshouse over a seat set back and low [est]
   stock: {

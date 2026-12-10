@@ -264,7 +264,7 @@ const rearPairs = (pairs: readonly (readonly [number, number, number, number?])[
       : [{ x: 0, y, z, size }],
   );
 
-/** A closed prototype's lamps */
+/** A closed prototype's lamps, the Hypercars' and the other prototypes' */
 const PROTOTYPE_LAMPS: HeadlightProfile = {
   halfWidthM: 0.64,
   heightM: 0.42,
@@ -317,6 +317,8 @@ const CLASS_PROFILES: Readonly<Record<CarClassId, HeadlightProfile>> = {
     flareSizeM: 0.32,
     rearFlareSizeM: 0.22,
   },
+  // The Hypercars were prototypes until their class was split off; both keep the one profile
+  hypercar: PROTOTYPE_LAMPS,
   proto: PROTOTYPE_LAMPS,
   // A pickup-bodied stock car: halogen lamps in a road car's grille, a long tail [est; each car's own lamps override]
   stock: {

@@ -736,12 +736,13 @@ async function main() {
     check('#295: a key on an account claims the name onto the account', (await owner('ana'))?.account_id === 'acc1' && (await credited('ana')) === 1);
   }
 
-  // The start follows the class of the week's car (#289): the GTs, the prototypes and the stock cars roll, the rest stand. The
+  // The start follows the class of the week's car (#289): the GTs, the Hypercars, the prototypes and the stock cars roll, the rest stand. The
   // lobby says it before the grid forms and the start carries it, both as the game reads them (sanitizeControl)
   {
     const expected: Record<CarClassId, MpStartType> = {
       f1: 'standing',
       gt3: 'rolling',
+      hypercar: 'rolling',
       proto: 'rolling',
       stock: 'rolling',
       classic: 'standing',
@@ -749,7 +750,7 @@ async function main() {
       fs: 'standing',
     };
     check(
-      'the class rule: GTs, prototypes and stock cars roll; single-seaters, classics and road cars stand',
+      'the class rule: GTs, Hypercars, prototypes and stock cars roll; single-seaters, classics and road cars stand',
       (Object.keys(expected) as CarClassId[]).every((c) => startTypeForClass(c) === expected[c]),
     );
     for (const classId of Object.keys(expected) as CarClassId[]) {
