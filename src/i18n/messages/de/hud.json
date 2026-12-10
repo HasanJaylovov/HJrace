@@ -230,7 +230,7 @@
       "ghostModeOn": "An (kein Kontakt)",
       "ghostModeOff": "Aus (Kollisionen an)",
       "ghostModeOnHint": "Autos fahren durcheinander hindurch",
-      "ghostModeOffHint": "Voller Kontakt (Ghost beim Spawn, in der Boxengasse, bei AFK oder starkem Lag)",
+      "ghostModeOffHint": "Kontakt ab Runde 2 (Ghost in Runde 1, beim Spawn, in der Boxengasse, bei AFK oder starkem Lag)",
       "stewards": "Rennleitung",
       "stewardsOn": "An",
       "stewardsOff": "Aus",
