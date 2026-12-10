@@ -50,6 +50,7 @@ import {
   collectExtFxPreservedMaterials,
   collectExtFxPreservedNodes,
   parseCarExtFx,
+  withoutProceduralWipers,
 } from "@/lib/render/car-ext-fx";
 import { extNodeNameKeys } from "@/lib/render/car-ext-signals";
 
@@ -92,6 +93,11 @@ export interface PortedCarOptions {
   skin?: PortedSkin | null;
   /** Opponent car: casts shadows through a 1-draw proxy on SHADOW_PROXY_LAYER instead of its full mesh hierarchy */
   opponent?: boolean;
+  /**
+   * The windscreen pass sweeps the model's own wiper (windscreen-water.ts `carHasOwnWiper`): the extension's procedural
+   * wipers are left out (`withoutProceduralWipers`)
+   */
+  ownWiper?: boolean;
   /**
    * The player's car on WebGL: its rigid bodywork casts the sun's shadow through one twin per face side
    * (car-shadow-twin.ts) instead of every body mesh; the parts that move or swap cast as before
@@ -875,9 +881,11 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       // The discs glow by temperature through installBrakeGlow below (one copy per corner, drawn by the AI field's pool
       // as a per-instance emissive): the extension's own disc glow is left out wherever that will find a disc, so no
       // disc has two owners writing its emissive
-      const extFxHere = parsedExtFx.brakeDiscs && hasBrakeDisc([...corners.map((c) => c.steer), bodyGroup])
+      const extFxDiscs = parsedExtFx.brakeDiscs && hasBrakeDisc([...corners.map((c) => c.steer), bodyGroup])
         ? { ...parsedExtFx, brakeDiscs: undefined }
         : parsedExtFx;
+      // A wiper the windscreen pass sweeps has no second owner turning it
+      const extFxHere = options.ownWiper ? withoutProceduralWipers(extFxDiscs) : extFxDiscs;
       extFxCtrl = new CarExtFxController(root, bodyGroup, model.animations, extFxHere, {
         opponent: !!options.opponent,
         bodyOffset,
