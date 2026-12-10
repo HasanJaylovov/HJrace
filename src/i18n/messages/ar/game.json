@@ -1105,6 +1105,7 @@
   },
   "simulator": {
     "formulaTeamCars": "سيارات فرق الفورمولا",
+    "unnamedModCar": "{car} (سيارة مود)",
     "lapNoLongerSaved": "لم تعد هذه اللفة محفوظة هنا",
     "nameNotChanged": "تعذر تغيير الاسم",
     "madeUpNameTaken": "الاسم {taken} يخص سائقًا آخر، لذا تُرفع لفاتك الآن باسم {name}. يمكنك تغييره في أي وقت من الإعدادات.",

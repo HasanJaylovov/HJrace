@@ -1105,6 +1105,7 @@
   },
   "simulator": {
     "formulaTeamCars": "Mobil tim Formula",
+    "unnamedModCar": "{car} (mobil mod)",
     "lapNoLongerSaved": "Lap ini tidak lagi tersimpan di sini",
     "nameNotChanged": "Nama tidak dapat diubah",
     "madeUpNameTaken": "{taken} sudah dipakai pembalap lain, jadi lap kamu sekarang diunggah sebagai {name}. Kamu bisa menggantinya kapan saja di Pengaturan.",

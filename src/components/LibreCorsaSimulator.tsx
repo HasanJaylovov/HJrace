@@ -13,7 +13,8 @@ import { FfbBrowserNotice } from "@/components/hud/FfbBrowserNotice";
 import { OverheadNameplates } from "@/components/hud/OverheadNameplates";
 import type { OverheadNameplatesSink } from "@/lib/render/overhead-nameplates";
 import { carTyreCompounds, isVehicleModelId, vehicleModelsFor } from "@/lib/cars/vehicle-models";
-import { CARS, carById, carClass, carForVehicle, carsForClassRule, listedVehiclesForClassRule, type CarId } from "@/lib/cars/car-registry";
+import { CARS, carById, carClass, carForVehicle, carsForClassRule, isCarId, listedVehiclesForClassRule, type CarId } from "@/lib/cars/car-registry";
+import { parseModContentId } from "@/lib/mods/mod-manifest";
 import { alignGhostToTrack } from "@/lib/sim/ghost-align";
 import { carPhysics, carTakesPhysicsSwitch, subscribeF1ModPhysics } from "@/lib/cars/f1-mod-physics";
 import { type ChassisSetup, DEFAULT_CHASSIS_SETUP, saveChassisSetup } from "@/lib/sim/car-setup";
@@ -55,7 +56,7 @@ import type { RaceDirectorProps } from "@/components/hud/RaceDirectorDialog";
 import { pageBuild } from "@/lib/build-id";
 import { PHYSICS_VERSION } from "@/lib/sim/lap-types";
 import { GhostPlayer } from "@/lib/sim/lap-recorder";
-import { currentBoardBase, lapBoardClass, lapConditionsNow, lapGoesOnBoards, lapHasModContent, type LapConditions, type LapRecording, type LapSummaryData, type LeaderboardEntry } from "@/lib/sim/lap-types";
+import { currentBoardBase, lapBoardClass, lapConditionsNow, lapGoesOnBoards, lapHasModContent, lapModCar, UNNAMED_MOD_CAR, type LapConditions, type LapRecording, type LapSummaryData, type LeaderboardEntry } from "@/lib/sim/lap-types";
 import { WALL_HIT_OFF_BOARDS } from "@/lib/sim/wall-hit";
 import { exportLapFile, importLapFile, listBestLaps, loadBestLap, loadLatestLap, saveBestLapIfFaster, saveLatestLap } from "@/lib/sim/ghost-store";
 import { recordDrivingTime, recordLapDistance } from "@/lib/sim/driver-stats";
@@ -209,6 +210,17 @@ function roomRaceKind(race: RaceStatus | undefined): RaceKind {
 
 const vehicleLabel = (id: string) =>
   id === "f12026-car" ? tr("game.simulator.formulaTeamCars") : isVehicleModelId(id) ? carForVehicle(id).title : id;
+/**
+ * The name a mod car's saved laps are listed under (lap-types.ts `lapModCar`): the car's own while its package is
+ * installed, else its id in the package. A lap saved before laps named their mod car is the vehicle model's car's name,
+ * marked as a mod car's
+ */
+const modCarLabel = (modCar: string, vehicle: VehicleModelId): string =>
+  modCar === UNNAMED_MOD_CAR
+    ? tr("game.simulator.unnamedModCar", { car: vehicleLabel(vehicle) })
+    : isCarId(modCar)
+      ? carById(modCar).title
+      : (parseModContentId(modCar)?.localId ?? modCar);
 /** Every personal best in this browser (Lap times switches circuit and car without reloading the scene) */
 const loadAllLocalLaps = () => listBestLaps().then((laps) => laps.map((lap) => lapToEntry(lap, "local")));
 /** The place an upload's answer gives the lap on its board (and on the week's challenge); null when it failed or said none */
@@ -249,6 +261,11 @@ const modCarSwap = (car: CarId, scheduled: boolean): CarId | null => {
   const def = carById(car);
   return def.mod && (scheduled || def.simProfile) ? raceCarFor(def.physics, scheduled).id : null;
 };
+/**
+ * The mod car whose laps a car keeps (lap-types.ts `lapModCar`): a mod car's own id, null for the game's own cars. A mod
+ * car shares its vehicle model's id, so its saved bests, latest lap and ghost are found by this too
+ */
+const lapModCarOf = (car: CarId): string | null => (carById(car).mod ? car : null);
 /** Human-readable name for a room's car class or spec vehicle lock */
 const vehicleRuleLabel = (rule: VehicleRule): string => {
   if (rule.vehicle) return vehicleLabel(rule.vehicle);
@@ -1686,30 +1703,25 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     // Several refreshes can overlap (car change, a saved lap): only the latest may land
     const req = ++leaderboardReqRef.current;
     const vehicleNow = vehicleModelRef.current;
+    // A mod car's bests are its own, never its vehicle model's own car's (nor the other way round)
+    const modCarNow = lapModCarOf(carIdRef.current);
     const [local, all] = await Promise.all([
-      localLeaderboard(trackId, vehicleNow).catch((): LeaderboardEntry[] => []),
+      localLeaderboard(trackId, vehicleNow, modCarNow).catch((): LeaderboardEntry[] => []),
       listBestLaps().catch((): LapRecording[] => []),
     ]);
     if (req !== leaderboardReqRef.current) return;
     setLocalLaps(local);
     setBoardVersion((v) => v + 1);
-    // A mod car keeps no best (its laps would stand in its vehicle model's)
-    setAllTimeBestLap(carById(carIdRef.current).mod ? null : selectCarBestLap(all, trackId, vehicleNow));
+    setAllTimeBestLap(selectCarBestLap(all, trackId, vehicleNow, modCarNow));
   }, [trackId]);
 
   /** Races the personal best of this car as the ghost, replacing whichever lap was chosen */
   const loadPbGhost = useCallback(async () => {
     // A ghost picked (or another car's PB requested) while this one loads wins over it
     const req = ++ghostReqRef.current;
-    // A mod car keeps no best (its laps would stand in its vehicle model's): it starts the session with none
-    if (carById(carIdRef.current).mod) {
-      ghostSourceRef.current = "pb";
-      session?.setGhost(null);
-      session?.lapRecorder.setContext({ personalBestMs: null });
-      return;
-    }
-    // The best on the board the player is driving now (an assisted best is not their pro reference)
-    const rec = await loadBestLap(trackId, vehicleModelRef.current, lapBoardClass(currentBoard())).catch(() => null);
+    // The best on the board the player is driving now (an assisted best is not their pro reference), of this very car: a
+    // mod car's own, never its vehicle model's own car's
+    const rec = await loadBestLap(trackId, vehicleModelRef.current, lapBoardClass(currentBoard()), lapModCarOf(carIdRef.current)).catch(() => null);
     if (req !== ghostReqRef.current) return;
     ghostSourceRef.current = "pb";
     // A best from an earlier version of the circuit is moved onto this one
@@ -1717,12 +1729,14 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     session?.lapRecorder.setContext({ personalBestMs: rec?.lapTimeMs ?? null });
   }, [session, trackId, currentBoard, track]);
 
+  // The latest lap is this car's: a mod car's own, apart from its vehicle model's own car's
+  const latestModCar = lapModCarOf(carId);
   useEffect(() => {
     // This visit's laps are compared with this car's on this circuit only
     setSessionLaps([]);
     let cancelled = false;
     setAnalysisOpen(false);
-    void loadLatestLap(trackId, vehicleModel)
+    void loadLatestLap(trackId, vehicleModel, latestModCar)
       .then((rec) => {
         if (!cancelled) setLatestLap(rec);
       })
@@ -1732,7 +1746,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     return () => {
       cancelled = true;
     };
-  }, [trackId, vehicleModel]);
+  }, [trackId, vehicleModel, latestModCar]);
 
   /**
    * The support card's view of the session on track (support-card.ts): laps driven, a personal best among them, and a
@@ -1754,11 +1768,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         const valid = summary.valid && !summary.autopilot;
         setSessionLaps((prev) => [{ recording, valid, lapNumber: summary.lapNumber }, ...prev].slice(0, 20));
         setLatestLap(recording);
-        // A mod car's laps would be kept as its vehicle model's
-        if (!carById(carIdRef.current).mod) {
-          if (valid) setAllTimeBestLap((prev) => (!prev || recording.lapTimeMs < prev.lapTimeMs ? recording : prev));
-          void saveLatestLap(recording);
-        }
+        // A mod car's laps name it (LapRecording.modCar): they are kept as its own, apart from its vehicle model's
+        if (valid) setAllTimeBestLap((prev) => (!prev || recording.lapTimeMs < prev.lapTimeMs ? recording : prev));
+        void saveLatestLap(recording);
       }
       if (settingsRef.current.hud.lapSummary) {
         // A new card: an upload still out for the last one must not land on it
@@ -1783,13 +1795,17 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       const ghostReq = ghostReqRef.current;
       // The upload this lap's card may show the result of (a later card, or a manual upload, takes over)
       const submitReq = submitReqRef.current;
-      // A mod car shares its vehicle model's id: its laps (on another body, or physics of its own) would stand in that
-      // model's bests and ghosts, so they stay this session's only. A mod circuit's laps keep their own id and are saved
-      if (carById(carIdRef.current).mod) return;
+      // A mod car shares its vehicle model's id, but its laps name it (LapRecording.modCar): its best and ghost are saved
+      // as its own, never in place of the model's own car's (ghost-store.ts). A mod circuit's laps keep their own id
       void saveBestLapIfFaster(recording)
         .then((saved) => {
           if (saved) {
-            if (ghostSourceRef.current === "pb" && ghostReq === ghostReqRef.current && recording.vehicle === vehicleModelRef.current) {
+            if (
+              ghostSourceRef.current === "pb" &&
+              ghostReq === ghostReqRef.current &&
+              recording.vehicle === vehicleModelRef.current &&
+              lapModCar(recording) === lapModCarOf(carIdRef.current)
+            ) {
               // Newer than any best still loading from before this lap
               ghostReqRef.current++;
               session?.setGhost(new GhostPlayer(recording));
@@ -1894,7 +1910,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
    * off, or set before the board began. Resolves with the board's answer; a refusal is remembered with its reason
    */
   const handlePostBest = useCallback(async (entry: LeaderboardEntry): Promise<SubmitResult> => {
-    const rec = entry.conditions ? await loadBestLap(entry.trackId, entry.vehicle, lapBoardClass(entry.conditions)).catch(() => null) : null;
+    const rec = entry.conditions ? await loadBestLap(entry.trackId, entry.vehicle, lapBoardClass(entry.conditions), lapModCar(entry)).catch(() => null) : null;
     // A faster lap saved meanwhile replaced this one: the list reloads with it
     if (!rec || rec.lapTimeMs !== entry.lapTimeMs || rec.recordedAt !== entry.recordedAt) return { ok: false, error: tx("lapNoLongerSaved") };
     const as = settingsRef.current.profile;
@@ -2020,7 +2036,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
             fetchFailed = true;
           }
         } else {
-          rec = await loadBestLap(entry.trackId, entry.vehicle, entry.conditions ? lapBoardClass(entry.conditions) : null).catch(() => null);
+          rec = await loadBestLap(entry.trackId, entry.vehicle, entry.conditions ? lapBoardClass(entry.conditions) : null, lapModCar(entry)).catch(() => null);
         }
       }
       // Drop stale result if the player switched cars or sessions while downloading
@@ -2096,7 +2112,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       const rec =
         entry.source === "remote" && entry.id
           ? await fetchRemoteGhost(entry.id).catch(() => null)
-          : await loadBestLap(entry.trackId, entry.vehicle, entry.conditions ? lapBoardClass(entry.conditions) : null).catch(() => null);
+          : await loadBestLap(entry.trackId, entry.vehicle, entry.conditions ? lapBoardClass(entry.conditions) : null, lapModCar(entry)).catch(() => null);
       raceGhost(rec);
     },
     [raceGhost]
@@ -2179,7 +2195,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   }, [flushQueued, tx]);
 
   const handleExportBest = useCallback(async () => {
-    const rec = await loadBestLap(trackId, vehicleModelRef.current, lapBoardClass(currentBoard())).catch(() => null);
+    const rec = await loadBestLap(trackId, vehicleModelRef.current, lapBoardClass(currentBoard()), lapModCarOf(carIdRef.current)).catch(() => null);
     if (rec) exportLapFile(rec);
   }, [trackId, currentBoard]);
 
@@ -3171,8 +3187,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   }, [session, settings.profile, vehicleModel, trackId]);
 
   // A car change brings back that car's personal-best ghost and leaderboard. Bests are kept per vehicle model, so the
-  // model's cars share one; a mod car (which keeps none) is a car of its own
-  const pbOwner = carById(carId).mod ? carId : vehicleModel;
+  // model's cars share one; a mod car keeps its own (lapModCarOf)
+  const pbOwner = lapModCarOf(carId) ?? vehicleModel;
   useEffect(() => {
     void loadPbGhost();
     void refreshLeaderboard();
@@ -3910,6 +3926,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       circuits: BOARD_CIRCUITS,
       loadAllLocal: loadAllLocalLaps,
       vehicleLabel,
+      modCarLabel,
       carTag: carBoardTag,
       local: localLaps,
       sessionLaps,
@@ -3921,6 +3938,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       remoteStatus: boardState === null ? ("unknown" as const) : boardState === "unreachable" ? ("unreachable" as const) : ("off" as const),
       boardVersion,
       vehicle: vehicleModel,
+      modCar: lapModCarOf(carId),
       driverName: settings.profile.name,
       onRaceGhost: (entry: LeaderboardEntry) => void handleRaceGhostEntry(entry),
       onApplySetup: handleApplyLeaderboardSetup,

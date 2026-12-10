@@ -1106,6 +1106,7 @@
   },
   "simulator": {
     "formulaTeamCars": "Formula team cars",
+    "unnamedModCar": "{car} (mod car)",
     "lapNoLongerSaved": "This lap is no longer saved locally",
     "nameNotChanged": "Couldn't change your name",
     "madeUpNameTaken": "{taken} belongs to another driver, so your laps will be posted as {name}. You can change it any time in Settings.",

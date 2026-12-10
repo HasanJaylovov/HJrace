@@ -1105,6 +1105,7 @@
   },
   "simulator": {
     "formulaTeamCars": "포뮬러 팀 차량",
+    "unnamedModCar": "{car} (모드 차량)",
     "lapNoLongerSaved": "이 랩은 더 이상 여기에 저장되어 있지 않습니다",
     "nameNotChanged": "이름을 변경할 수 없습니다",
     "madeUpNameTaken": "{taken}은(는) 다른 드라이버의 이름이므로 이제 랩이 {name}(으)로 올라갑니다. 설정에서 언제든지 변경할 수 있습니다.",

@@ -1018,9 +1018,17 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
   // only (another car's never stands in), a lap on the current physics before an older one. Live: a best saved or
   // deleted, here or in another tab, shows at once
   const bestLaps = useBestLapSummaries();
+  // A mod car's are its own laps, never its vehicle model's own car's (nor the other way round)
+  const pbModCar = vehicle.mod ? props.carId : null;
   const pb = useMemo(
-    () => bestLapForCircuit(bestLaps.filter((s) => s.vehicle === props.vehicleModel), trackId, props.vehicleModel),
-    [bestLaps, trackId, props.vehicleModel],
+    () =>
+      bestLapForCircuit(
+        bestLaps.filter((s) => s.vehicle === props.vehicleModel && (s.modCar ?? null) === pbModCar),
+        trackId,
+        props.vehicleModel,
+        pbModCar,
+      ),
+    [bestLaps, trackId, props.vehicleModel, pbModCar],
   );
   // The mod packages switched on (read once, as the game started with them)
   const modCount = useMemo(() => modsState().packages.filter((p) => p.enabled && p.manifest).length, []);
@@ -1498,6 +1506,7 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
                     <CircuitBrowser
                       trackId={trackId}
                       vehicleModel={props.vehicleModel}
+                      modCar={pbModCar}
                       driverName={props.profile?.name ?? props.leaderboardPanel?.driverName}
                       boardVersion={props.leaderboardPanel?.boardVersion}
                       onSelect={

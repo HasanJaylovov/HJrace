@@ -4,7 +4,7 @@
  * Also validates untrusted recordings (imported files, downloads) before they are used.
  */
 import { foldVehicleModelId, isVehicleModelId, type AssistPreset, type CarTelemetry, type TireCompound, type VehicleModelId } from "@/types/f1";
-import { ASSIST_PRESETS, LAP_SAMPLE_STRIDE, lapPhysicsVersion, parseLapConditions, type LapInput } from "./lap-types";
+import { ASSIST_PRESETS, isLapModCarId, LAP_SAMPLE_STRIDE, lapPhysicsVersion, parseLapConditions, type LapInput } from "./lap-types";
 import { parseSharedSetup } from "./setup-share";
 import { SIM_REALISM_LEVELS, type SimRealism } from "./sim-realism";
 import type { CornerStat, LapConditions, LapRecording, LapSample, LapSummaryData } from "./lap-types";
@@ -56,8 +56,9 @@ export interface LapRecorderOptions {
   sampleHz?: number;
   personalBestMs?: number | null;
   /**
-   * The mod package's car driven, if any: its laps are marked `mod` and stay off the boards (a mod circuit's id says so
-   * itself). Each mod car is a car of its own for the session's bests, though it shares its vehicle model's id
+   * The mod package's car driven, if any: its laps are marked `mod`, stay off the boards (a mod circuit's id says so
+   * itself) and name it (`LapRecording.modCar`). Each mod car is a car of its own for the session's bests and the saved
+   * ones, though it shares its vehicle model's id
    */
   modCar?: string | null;
 }
@@ -475,6 +476,8 @@ export class LapRecorder {
       }, []),
     };
     if (this.modCar || this.trackId.startsWith("mod:")) recording.mod = true;
+    // Its bests and ghost are this mod car's, not its vehicle model's (ghost-store.ts)
+    if (isLapModCarId(this.modCar)) recording.modCar = this.modCar;
     if (this.wallHit) recording.wallHit = true;
     if (this.lapConditions) {
       recording.conditions = { ...this.lapConditions };
@@ -744,6 +747,11 @@ export function validateLapRecording(raw: unknown): LapRecording | null {
   };
   if (conditions) out.conditions = conditions;
   if (r.mod === true) out.mod = true;
+  // The mod car it was driven in: a lap that names one is a mod lap whatever else it says, so it never reaches a board
+  if (isLapModCarId(r.modCar)) {
+    out.mod = true;
+    out.modCar = r.modCar;
+  }
   // A hard barrier hit keeps the lap off the boards wherever it goes (a saved best, an exported file)
   if (r.wallHit === true) out.wallHit = true;
   // The circuit version the lap was driven on (optional: older laps and downloaded ghosts lack it)

@@ -425,6 +425,12 @@ export interface LapRecording {
    */
   mod?: true;
   /**
+   * The mod package's car it was driven in (`mod:<package>/<car>`), on a lap marked `mod`: a mod car shares its vehicle
+   * model's id, so this keeps its bests, latest lap and ghost apart from the model's own cars' (ghost-store.ts). Absent
+   * for the game's own cars, and on laps saved before laps named their mod car (`lapModCar`). The wire form leaves it out
+   */
+  modCar?: string;
+  /**
    * The car hit a barrier hard during the lap (wall-hit.ts): kept as a local best and ghost like any lap, never sent to a
    * board (`lapGoesOnBoards`), whatever the damage setting. The wire form leaves it out, and the boards refuse a lap
    * that says it (cloudflare/api/lap-check.ts)
@@ -441,6 +447,25 @@ export const OFF_BOARD_VEHICLES: ReadonlySet<VehicleModelId> = new Set<VehicleMo
 
 /** A lap driven with a mod package's car or on its circuit */
 export const lapHasModContent = (rec: Pick<LapRecording, "trackId" | "mod">): boolean => rec.mod === true || rec.trackId.startsWith("mod:");
+
+/** A package car's id as a lap keeps it (`LapRecording.modCar`): `mod:<package>/<car>`, with nothing a store key splits on */
+export const isLapModCarId = (v: unknown): v is string =>
+  typeof v === "string" && /^mod:[a-z0-9][a-z0-9_-]{0,15}\.[a-z0-9][a-z0-9_-]{0,23}\/[a-z0-9][a-z0-9_-]{0,15}$/.test(v);
+
+/**
+ * The mod car of a lap saved before laps named theirs: one marked `mod` on one of the game's own circuits was driven in
+ * some mod car, which one is not known. Never a package car's id (`isLapModCarId`)
+ */
+export const UNNAMED_MOD_CAR = "mod:?";
+
+/**
+ * The car a lap's bests and ghost are kept under, beside its vehicle model: its mod car's id, `UNNAMED_MOD_CAR` for a lap
+ * marked `mod` on one of the game's own circuits that names none (saved before laps named their mod car), else null
+ * (one of the game's own cars). On a mod circuit every lap is marked `mod`, so an older one there that names no mod car
+ * can't be told apart and counts as the game's own car's
+ */
+export const lapModCar = (rec: Pick<LapRecording, "trackId" | "mod" | "modCar">): string | null =>
+  rec.modCar ?? (rec.mod === true && !rec.trackId.startsWith("mod:") ? UNNAMED_MOD_CAR : null);
 
 /**
  * Whether a lap may go on the online boards and the weekly challenge: never one with mod content in it, nor one in a car
@@ -507,6 +532,10 @@ export interface LeaderboardEntry {
   setup?: SharedCarSetup;
   /** A local best with a hard barrier hit (`LapRecording.wallHit`): it never goes on a board */
   wallHit?: true;
+  /** A local best with mod content (`LapRecording.mod`): it never goes on a board */
+  mod?: true;
+  /** The mod car of a local best driven in one (`LapRecording.modCar`): listed as that car, not its vehicle model */
+  modCar?: string;
 }
 
 /** One car's pose in a replay frame */

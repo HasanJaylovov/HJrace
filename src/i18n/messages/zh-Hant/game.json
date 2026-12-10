@@ -1105,6 +1105,7 @@
   },
   "simulator": {
     "formulaTeamCars": "方程式車隊賽車",
+    "unnamedModCar": "{car}（模組車輛）",
     "lapNoLongerSaved": "此單圈已不再儲存於本機",
     "nameNotChanged": "無法變更名稱",
     "madeUpNameTaken": "{taken} 已屬於另一位車手，因此你的圈速現在會以 {name} 上傳。你可以隨時在設定中變更。",

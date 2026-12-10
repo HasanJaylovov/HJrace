@@ -1105,6 +1105,7 @@
   },
   "simulator": {
     "formulaTeamCars": "Xe đội đua công thức",
+    "unnamedModCar": "{car} (xe mod)",
     "lapNoLongerSaved": "Vòng đua này không còn được lưu tại đây",
     "nameNotChanged": "Không thể đổi tên",
     "madeUpNameTaken": "{taken} đã thuộc về một tay đua khác, nên các vòng của bạn giờ được tải lên với tên {name}. Bạn có thể đổi tên bất cứ lúc nào trong Cài đặt.",
