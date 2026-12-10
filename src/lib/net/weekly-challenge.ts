@@ -330,6 +330,8 @@ const CHALLENGE_TYRES: Readonly<Record<VehicleModelId, { compound: TireCompound;
   "ligier-jsp4": { compound: "soft", tyres: "slicks" },
   // Its Qualy compound fills the soft slot
   "audi-r8-hit": { compound: "soft", tyres: "soft" },
+  // Its one dry compound fills the soft, medium and hard slots
+  "oreca-07": { compound: "soft", tyres: "slicks" },
   "lc-lmdh": { compound: "soft", tyres: "soft" },
   liana: { compound: "soft", tyres: "street" },
   "nissan-r33-jgtc": { compound: "soft", tyres: "soft" },

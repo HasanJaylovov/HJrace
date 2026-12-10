@@ -19,6 +19,7 @@ import { createMtr496rSim } from '../../../src/lib/sim/proto/Mtr496rSim';
 import { createZondaC12rSim } from '../../../src/lib/sim/proto/ZondaC12rSim';
 import { createLigierJsp4Sim } from '../../../src/lib/sim/proto/LigierJsp4Sim';
 import { createAudiR8HitSim } from '../../../src/lib/sim/proto/AudiR8HitSim';
+import { createOreca07Sim } from '../../../src/lib/sim/proto/Oreca07Sim';
 import { createLcLmdhSim } from '../../../src/lib/sim/proto/LcLmdhSim';
 import { createNissanR33Sim } from '../../../src/lib/sim/classic/NissanR33Sim';
 import { createNissanR32Sim } from '../../../src/lib/sim/classic/NissanR32Sim';
@@ -101,6 +102,8 @@ export function simFor(vehicle: VehicleModelId, track: BuiltTrackData, root: THR
       return createLigierJsp4Sim(track, root);
     case 'audi-r8-hit':
       return createAudiR8HitSim(track, root);
+    case 'oreca-07':
+      return createOreca07Sim(track, root);
     case 'lc-lmdh':
       return createLcLmdhSim(track, root);
     case 'nissan-r33-jgtc':

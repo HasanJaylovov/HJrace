@@ -1034,6 +1034,46 @@
       "shift": { "style": "sequential", "cutS": 0.04, "throttleCut": true, "blip": { "level": 0.2, "riseS": 0.005, "holdS": 0.02, "endS": 0.065 } }
     }
   },
+  "oreca-07": {
+    "outDir": "public/cars/oreca-07/audio",
+    "limiterRpm": 9000,
+    "idleRpm": 2600,
+    "sourceDescription": "Yezhrod's Oreca 07 (its sfx/yzd_oreca_07_2022.bank), used with permission",
+    "intBank": "yezhrod/src/Oreca_07_Pack_by_Yezhrod/content/cars/yzd_oreca_07_2022/sfx/yzd_oreca_07_2022.bank",
+    "rawPcm16": true,
+    "volumeCap": true,
+    "engineFromBank": {
+      "int": { "event": "engine_int", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 1.5 } },
+      "ext": { "event": "engine_ext", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 3.25 } },
+      "foldStereo": true,
+      "trackEffects": true,
+      "busPitch": true,
+      "wholeLoops": true
+    },
+    "eventsFromBank": {
+      "transmission": { "event": "transmission", "speedParam": "drivetrain_speed", "auto": true, "liveEq": true },
+      "gear": { "int": "gear_int" },
+      "backfire": { "int": "backfire_int", "ext": "backfire_ext" },
+      "limiter": { "int": "limiter", "ext": "limiter", "fixed": { "Event Cone Angle": 0 }, "release": true },
+      "skid": { "int": "skid_int", "ext": "skid_ext" },
+      "tractionControl": { "int": null, "ext": "tractioncontrol_ext", "trackEffects": true },
+      "bodywork": { "event": "bodywork", "param": "susp_travel_speed" },
+      "trackEffects": true,
+      "silent": { "gear_ext": { "state": 1.0 } },
+      "spatialDb": {
+        "transmission": 6.18, "gear_int": -5.08, "backfire_int": 3.01, "backfire_ext": -1.33, "skid_int": -2.35, "skid_ext": -3.75,
+        "tractioncontrol_ext": -1.14, "bodywork": -1.63, "limiter": -0.37
+      },
+      "outsideDb": { "transmission": -0.43, "bodywork": -0.36, "limiter": 0.31 }
+    },
+    "soundsIni": {
+      "skidMixVolume": 0.7,
+      "backfire": { "maxGas": 0.4, "minRpm": 5000, "maxRpm": 15000, "triggerGas": 0.6, "volumeIn": 1.0, "volumeOut": 1.0 }
+    },
+    "manifestExtras": {
+      "shift": { "style": "sequential", "cutS": 0.09, "throttleCut": true, "blip": { "level": 0.7, "riseS": 0.05, "holdS": 0.12, "endS": 0.18 } }
+    }
+  },
   "zonda-c12r": {
     "outDir": "public/cars/zonda-c12r/audio",
     "limiterRpm": 8000,

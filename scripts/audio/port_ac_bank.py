@@ -31,6 +31,7 @@ import tempfile
 import traceback
 import wave
 import zlib
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -646,6 +647,10 @@ FMOD_SHAPE_K = 6.95
 # An instrument's own volume counts twice: the FMOD runtime playing these banks turns each dB stored on an instrument into
 # 2 dB of output (measured: 0, -2 and -6 dB stored give 0, -4 and -12 dB)
 FMOD_INST_VOLUME_TIMES = 2.0
+# The FMOD runtime holds an object's volume automation at +10 dB, its fader's top: the curves on a track add in dB and
+# their sum goes no higher (measured: the Oreca 07's outside engine tracks' throttle, cone-angle and distance curves add
+# to +20 dB, and each track's level stays flat once their sum passes +10). Followed with a config's `volumeCap`
+FMOD_VOLUME_CAP_DB = 10.0
 # The part of a recording its loop is cut from: FMOD starts an instrument from its start offset each time the revs
 # enter its range, so the opening seconds are what is heard most (a long recording's later stretches can sound apart)
 BANK_LOOP_FROM_S = 3.0
@@ -736,7 +741,10 @@ def _fmod_playlist(d: bytes) -> list[bytes]:
 class FmodEventTables:
     """The tables an engine event is built from: events, parameters, tracks, instruments, automation, curves, maps"""
 
-    def __init__(self, bank_path: str | Path) -> None:
+    def __init__(self, bank_path: str | Path, volume_cap_db: float | None = None) -> None:
+        """`volume_cap_db`: the most an object's summed volume automation reaches (FMOD_VOLUME_CAP_DB with a config's
+        `volumeCap`); None leaves the sum as it is"""
+        self.volume_cap_db = volume_cap_db
         self.raw = Path(bank_path).read_bytes()
         self.event_paths: dict[bytes, str] = {}
         # Where each FSB5 container's recordings start in load_fsbs_from_bank's list (a WAV chunk names its container
@@ -888,9 +896,12 @@ class FmodEventTables:
     def param_name(self, guid: bytes) -> str:
         return self.params[guid]["name"] if guid in self.params else "?"
 
-    def volume_db(self, obj: dict[str, Any], values: dict[str, float], vary: str | None = None) -> float:
+    def volume_db(
+        self, obj: dict[str, Any], values: dict[str, float], vary: str | None = None, capped: bool = True
+    ) -> float:
         """A track's or instrument's volume (prop 0, dB) at these parameter values: its automation curves, each mapped to
-        dB and summed, replace its own volume. `vary`: only the curves on that parameter (the rest held at 0 dB)"""
+        dB and summed (held at `volume_cap_db`), replace its own volume. `vary`: only the curves on that parameter (the
+        rest held at 0 dB, the sum uncapped); `capped` False: the whole sum, uncapped"""
         auto = [pr for pr in obj["props"] if pr["prop"] == 0 and pr["ctrls"]]
         if not auto:
             return 0.0 if vary else obj.get("volumeDb", 0.0)
@@ -904,7 +915,7 @@ class FmodEventTables:
                 if pname not in values:
                     raise ValueError(f"a volume curve on parameter {pname!r}, which the config does not set")
                 db += fmod_map(self.maps[pr["map"]], fmod_curve(self.curves[ct["curve"]], values[pname]))
-        return db
+        return min(db, self.volume_cap_db) if self.volume_cap_db is not None and vary is None and capped else db
 
     def fade(self, inst: dict[str, Any], param: str, x: float) -> float:
         """An instrument's fade-in and fade-out (prop 4: a gain, 0..1) at this value of its sheet's parameter"""
@@ -978,12 +989,19 @@ def bank_engine_view(tables: FmodEventTables, event: str, fixed: dict[str, float
     for g, bus in tables.buses.items():
         if bus["out"] != ev["master"]:
             continue
-        def at(t: float, bus: dict[str, Any] = bus) -> float:
+        def raw(t: float, bus: dict[str, Any] = bus) -> float:
             return tables.volume_db(bus, {"throttle": t, **fixed}, vary="throttle")
+
+        # The rest: the curves on the other parameters, at `fixed` (what the whole sum adds to the throttle's part)
+        static_db = tables.volume_db(bus, {"throttle": 0.0, **fixed}, capped=False) - raw(0.0)
+
+        def at(t: float, raw: Callable[[float], float] = raw, rest: float = static_db) -> float:
+            # (With a cap, the throttle's part is what the capped sum leaves it)
+            cap = tables.volume_cap_db
+            return raw(t) if cap is None else min(cap, raw(t) + rest) - rest
 
         if abs(at(1.0) - at(0.0)) < 1.0:
             raise ValueError(f"{event}: a track the throttle does not open or close")
-        static_db = tables.volume_db(bus, {"throttle": 0.0, **fixed}) - at(0.0)
         tracks[g] = {"layer": "on" if at(1.0) > at(0.0) else "off", "throttleDb": at, "staticDb": static_db, "bus": bus}
     layers: dict[str, dict[str, Any]] = {"on": {"recordings": {}, "throttle": None}, "off": {"recordings": {}, "throttle": None}}
     silent: list[str] = []
@@ -1800,6 +1818,12 @@ def merge_one_pitch_voices(mix: dict[str, Any]) -> dict[str, Any]:
     return mix
 
 
+def bank_volume_cap(cfg: dict[str, Any]) -> float | None:
+    """`volumeCap`: the bank's volume automation held at FMOD's +10 dB, as the runtime plays it. Off by default: the
+    cars ported before it was found were levelled against the runtime without it"""
+    return FMOD_VOLUME_CAP_DB if cfg.get("volumeCap") else None
+
+
 def port_engine_from_bank(
     cfg: dict[str, Any], out_dir: Path, int_bank: LazyBank, ext_bank: LazyBank, ffmpeg: str, manifest: dict[str, Any],
     used_samples: set[str],
@@ -1840,13 +1864,13 @@ def port_engine_from_bank(
         if "mix" in vs:
             mix = vs["mix"]
         elif vs.get("auto"):
-            tables = FmodEventTables(bank.bank_path)
+            tables = FmodEventTables(bank.bank_path, bank_volume_cap(cfg))
             mix = merge_one_pitch_voices(auto_engine_view(tables, tables.event(vs["event"]), vs.get("fixed", {}),
                                                           effects=bool(spec.get("trackEffects")), bus_pitch=bool(spec.get("busPitch")),
                                                           track_db=vs.get("trackDb"), pitch_st=view_pitch_st(vs),
                                                           in_step=bool(spec.get("voicesInStep"))))
         else:
-            mix = bank_engine_view(FmodEventTables(bank.bank_path), vs["event"], vs.get("fixed", {}))
+            mix = bank_engine_view(FmodEventTables(bank.bank_path, bank_volume_cap(cfg)), vs["event"], vs.get("fixed", {}))
         made: dict[str, list[tuple[dict[str, Any], str, np.ndarray, float]]] = {}
         fx_notes: list[str] = []
         moved = False
@@ -2034,7 +2058,7 @@ def port_engine_from_bank(
     front = spec["ext"].get("front")
     if front:
         bank = ext_bank
-        tables = FmodEventTables(bank.bank_path)
+        tables = FmodEventTables(bank.bank_path, bank_volume_cap(cfg))
         mix = bank_engine_view(tables, spec["ext"]["event"], front)
         angle_param = "Event Cone Angle"
         manifest["engineFront"] = []
@@ -2157,9 +2181,9 @@ def event_instruments(tables: FmodEventTables, name: str) -> list[dict[str, Any]
 
 
 def _auto_db(tables: FmodEventTables, obj: dict[str, Any], values: dict[str, float]) -> float | None:
-    """An object's volume automation (prop 0) at these values, its curves mapped to dB and summed; None when it has
-    none. Curves on the event's timeline (no parameter: the stock backfire track has one) are left out, as the runtime
-    playing the bank does"""
+    """An object's volume automation (prop 0) at these values, its curves mapped to dB and summed (held at the tables'
+    `volume_cap_db`); None when it has none. Curves on the event's timeline (no parameter: the stock backfire track has
+    one) are left out, as the runtime playing the bank does"""
     db, found = 0.0, False
     for pr in obj["props"]:
         if pr["prop"] != 0:
@@ -2173,6 +2197,8 @@ def _auto_db(tables: FmodEventTables, obj: dict[str, Any], values: dict[str, flo
                 raise ValueError(f"a volume curve on parameter {pname!r}, which the config does not set")
             db += fmod_map(tables.maps[pr["map"]], fmod_curve_at(tables.curves[ct["curve"]], tables.curve_kinds[ct["curve"]], values[pname]))
             found = True
+    if found and tables.volume_cap_db is not None:
+        db = min(db, tables.volume_cap_db)
     return db if found else None
 
 
@@ -2299,7 +2325,7 @@ def port_events_from_bank(
     """
     spec = cfg["eventsFromBank"]
     ini = cfg.get("soundsIni", {})
-    tables = FmodEventTables(bank.bank_path)
+    tables = FmodEventTables(bank.bank_path, bank_volume_cap(cfg))
     outside_db = spec.get("outsideDb", {})
     spatial_db = spec.get("spatialDb", {})
     engine_events = {v: cfg["engineFromBank"][v]["event"] for v in ("int", "ext")}
@@ -2351,15 +2377,23 @@ def port_events_from_bank(
         return chain_effects(tables, inst["chain"], values) if track_fx else []
 
     def oneshot(role: str, idx: int, gain_at_raw: float, rate: float, n: int | None = None, attack: tuple[float, float] | None = None,
-                stages: list[dict[str, Any]] | None = None, start_pct: float = 0.0) -> dict[str, Any]:
+                stages: list[dict[str, Any]] | None = None, start_pct: float = 0.0,
+                envelope: list[tuple[float, float]] | None = None) -> dict[str, Any]:
         """A one-shot cut from recording `idx`, its `gain` what plays the recording at `gain_at_raw` of its own level;
         `attack` (instrument_attack) shapes its start as the event does, from the recording's first sample; `stages`:
         its tracks' effects, run over the recording as it is (with a second of silence after it for a reverb's tail);
-        `start_pct`: the instrument's start offset, the share of the recording it skips"""
+        `start_pct`: the instrument's start offset, the share of the recording it skips; `envelope`: (s, gain) points
+        over the recording from its start, the clip ending where they fall under -60 dB"""
         sname, raw = bank.get(idx)
         used_samples.add(f"oneshot:{sname}")
         if start_pct > 0.0:
             raw = raw[int(len(raw) * start_pct / 100.0):]
+        if envelope:
+            t = np.arange(len(raw), dtype=np.float32) / RATE
+            g = np.interp(t, [p[0] for p in envelope], [p[1] for p in envelope]).astype(np.float32)
+            heard = np.where(g >= 1e-3)[0]
+            end = int(heard[-1]) + 1 if len(heard) else 1
+            raw = (ensure_2d(raw) * g[:, None])[:end]
         if attack:
             start_db, attack_s = attack
             t = np.arange(len(raw), dtype=np.float32) / RATE
@@ -2613,7 +2647,11 @@ def port_events_from_bank(
 
     # Limiter: the event's one recording as a one-shot per view (`limiter_int`, `limiter_ext`), at its level and pitch
     # with `decay` at 0 (on the limiter; the CAT04's falls silent 0.137 s after `decay` starts to run), from its start
-    # offset. A bank whose limiter event plays nothing lists it as `silent` instead
+    # offset. A bank whose limiter event plays nothing lists it as `silent` instead. `release`: the event's `decay`
+    # curve over the clip, `decay` read as the seconds since the cut (as the traction control's release is), and its
+    # tracks' attack, for a limiter event that loops a long recording and lets its curves shape it (the Oreca 07's: 6 s
+    # of engine, in from -42 dB over 0.1 s and out by 0.137 s, a burst that peaks 13 dB down; the runtime's hits carry
+    # 15.1 dB less energy than the curve alone, as the two give)
     lim = spec.get("limiter")
     if lim:
         for view in ("int", "ext"):
@@ -2624,8 +2662,16 @@ def port_events_from_bank(
             inst = active[0]
             db = instrument_level_db(tables, inst, values)
             rate = 2.0 ** (instrument_pitch_st(tables, inst, values) / 12.0)
+            envelope, attack = None, None
+            if lim.get("release"):
+                ds = _curve_grid(0.0, 1.0, _curve_points(tables, inst, "decay"))
+                # (seconds of the recording: the event's seconds at the clip's playback rate)
+                envelope = [(d * rate, lin(instrument_level_db(tables, inst, {**values, "decay": d}) - db)) for d in ds]
+                found = instrument_attack(tables, inst)
+                attack = (found[0], found[1] * rate) if found else None
             manifest["oneshots"].append(oneshot(f"limiter_{view}", wav_of(inst), at_view(view, lim[view], db), rate,
-                                                stages=fx_of(inst, values), start_pct=float(inst["startOffsetPct"])))
+                                                attack=attack, stages=fx_of(inst, values),
+                                                start_pct=float(inst["startOffsetPct"]), envelope=envelope))
 
     # Backfires: one multi instrument per view, played on a lift (sounds.ini [BACKFIRE]); its level at a shut throttle,
     # the throttle's curve on it kept for while it plays
@@ -2701,12 +2747,16 @@ def port_events_from_bank(
     # (the time since the cut, s) is the release. The section's own `trackEffects`: a loop per view (`views`), the
     # recording through that view's tracks' chains at the instrument's pitch. The Ligier JS P4's cut plays through
     # three-band EQs that lift its lows (+7 dB in the cockpit, +16 dB outside) over its mids and highs: one file for both
-    # views without them, fitted to the runtime's level, played its 1 to 16 kHz octaves 7 to 9 dB over the runtime's
+    # views without them, fitted to the runtime's level, played its 1 to 16 kHz octaves 7 to 9 dB over the runtime's.
+    # A view the section sets to null has no event in the bank (the Oreca 07's has no tractioncontrol_int): silent
+    # there, at the other view's pitch, so the camera's crossfade bends nothing
     tc = spec.get("tractionControl")
     if tc:
         tc_fx = bool(tc.get("trackEffects"))
         entry: dict[str, Any] = {"gain": {}, "rate": {}}
         for view in ("int", "ext"):
+            if not tc.get(view):
+                continue
             insts = [i for i in event_instruments(tables, tc[view]) if i["wav"] is not None or i["playlist"]]
             if len(insts) != 1:
                 raise ValueError(f"{tc[view]}: not one recording")
@@ -2740,6 +2790,10 @@ def port_events_from_bank(
                 entry["release"] = [[round(d, 4), round(lin(instrument_level_db(tables, inst, {"decay": d}) - db), 5)] for d in ds if d <= 0.5]
             entry["gain"][view] = round(at_view(view, tc[view], db) * native, 6)
             entry["rate"][view] = round(rate, 5)
+        for view, other in (("int", "ext"), ("ext", "int")):
+            if view not in entry["gain"]:
+                entry["gain"][view] = 0.0
+                entry["rate"][view] = entry["rate"][other]
         manifest["tractionControl"] = entry
 
     # Turbo: its looping recordings, each a loop with its gain and playback rate over the event's boost parameter (as

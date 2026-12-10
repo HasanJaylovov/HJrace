@@ -141,6 +141,17 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     // 180° of rim lock on its 18:1 rack, on a 2.65 m wheelbase
     lockKappa: Math.tan((180 / 18) * (Math.PI / 180)) / 2.65,
   },
+  // Measured 2026-12-10 on the mod's own tyre tables: under about 55 km/h its 12° of road-wheel lock, not the tyres, sets
+  // the corner. Its 54 km/h stop is the AI's light ABS on a car with none (the pedal alone, locking the fronts, gives
+  // 1.59 g)
+  'oreca-07': {
+    speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
+    latG: [1.411, 1.715, 1.829, 1.974, 2.153, 2.35, 2.558, 2.76],
+    brakeG: [1.265, 1.588, 1.79, 2.132, 2.246, 2.296, 2.354, 2.416],
+    accelG: [0.903, 0.904, 0.661, 0.599, 0.397, 0.245, 0.187, 0.064],
+    // 180° of rim lock on its 15:1 rack, on a 3.005 m wheelbase
+    lockKappa: Math.tan((180 / 15) * (Math.PI / 180)) / 3.005,
+  },
 
   // Measured 2026-11-25 on the 963 reference's platform, aero and slicks; its lock is 18.5° at the road wheels (194.25° of
   // rim each way on a 10.5 : 1 rack)

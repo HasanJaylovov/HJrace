@@ -12,6 +12,7 @@ import { MTR_496R_SOUND } from "@/lib/sim/proto/Mtr496rSim";
 import { ZONDA_C12R_SOUND } from "@/lib/sim/proto/ZondaC12rSim";
 import { LIGIER_JSP4_SOUND } from "@/lib/sim/proto/LigierJsp4Sim";
 import { AUDI_R8_HIT_SOUND } from "@/lib/sim/proto/AudiR8HitSim";
+import { ORECA_07_SOUND } from "@/lib/sim/proto/Oreca07Sim";
 import { LC_LMDH_SOUND } from "@/lib/sim/proto/LcLmdhSim";
 import { NISSAN_R33_SOUND } from "@/lib/sim/classic/NissanR33Sim";
 import { NISSAN_R32_SOUND } from "@/lib/sim/classic/NissanR32Sim";
@@ -28,6 +29,7 @@ import { BMW_M1_PROCAR_SKINS, PORSCHE_934_RSR_SKINS, VW_SCIROCCO_SKINS } from ".
 import { CHAPARRAL_2D_67_SKINS, CHAPARRAL_2D_SKINS } from "./chaparral-skins";
 import { F1_2007_SKINS, f12007BodyUrl } from "./f1-2007-skins";
 import { AMG_GT3_SKINS, BMW_M4_GT3_SKINS, BMW_M6_GT3_SKINS } from "./gt3-skins";
+import { ORECA_07_SKINS } from "./oreca-07-skins";
 import { LC_LMDH_SKINS } from "./lmdh-skins";
 import { LIANA_SKINS } from "./liana-skins";
 import { LC_GT3_SKINS } from "./lc-gt3-skins";
@@ -61,6 +63,7 @@ export type BuiltInCarId =
   | "zonda-c12r"
   | "ligier-jsp4"
   | "audi-r8-hit"
+  | "oreca-07"
   | "lc-lmdh"
   | "liana"
   | "nissan-r33-jgtc"
@@ -163,6 +166,7 @@ const PHYSICS_CHECK_KEY: Record<VehicleModelId, PhysicsCheckKey> = {
   "zonda-c12r": "modRelease",
   "ligier-jsp4": "modRelease",
   "audi-r8-hit": "modRelease",
+  "oreca-07": "modRelease",
   "lc-lmdh": "lmdh",
   "nissan-r33-jgtc": "modRelease",
   "nissan-r32-jtcc": "modRelease",
@@ -819,6 +823,29 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     modelUrl: "/cars/audi-r8-hit/model/audi-r8-hit.glb",
     skins: AUDI_R8_HIT_SKINS,
     sound: AUDI_R8_HIT_SOUND,
+  },
+  {
+    id: "oreca-07",
+    classId: "proto",
+    title: "Oreca 07",
+    // Its 2022 spec: a naturally aspirated Gibson GK-428 V8 [spec ui_car.json, drivetrain.ini TRACTION_TYPE RWD]
+    sub: "2022 · Gibson V8 · rear-wheel drive",
+    badge: "LMP2",
+    quality: "own",
+    // Yezhrod's car, model, liveries, sound and physics, used with the author's permission (CREDITS.md, issue #436)
+    credit: {
+      title: "Oreca 07",
+      author: "Yezhrod",
+      url: "https://www.patreon.com/cw/yezhrod",
+      authorUrl: "https://www.patreon.com/cw/yezhrod",
+      license: "Used with the author's permission",
+      licenseUrl: "https://github.com/librecorsa/librecorsa/issues/436",
+    },
+    physics: "oreca-07",
+    year: 2022,
+    modelUrl: "/cars/oreca-07/model/oreca-07.glb",
+    skins: ORECA_07_SKINS,
+    sound: ORECA_07_SOUND,
   },
   {
     id: "lc-lmdh",

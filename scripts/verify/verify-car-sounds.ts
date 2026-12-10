@@ -24,6 +24,7 @@ import { MTR_496R_SOUND } from "../../src/lib/sim/proto/Mtr496rSim";
 import { ZONDA_C12R_SOUND } from "../../src/lib/sim/proto/ZondaC12rSim";
 import { LIGIER_JSP4_SOUND } from "../../src/lib/sim/proto/LigierJsp4Sim";
 import { AUDI_R8_HIT_SOUND } from "../../src/lib/sim/proto/AudiR8HitSim";
+import { ORECA_07_SOUND } from "../../src/lib/sim/proto/Oreca07Sim";
 import { LC_LMDH_SOUND } from "../../src/lib/sim/proto/LcLmdhSim";
 import { NISSAN_R33_SOUND } from "../../src/lib/sim/classic/NissanR33Sim";
 import { NISSAN_R32_SOUND } from "../../src/lib/sim/classic/NissanR32Sim";
@@ -80,6 +81,7 @@ const EXPECTED_SOUNDS: Record<CarId, ExpectedSound> = {
   // Its idle at 1430 rpm [spec engine.ini MINIMUM]
   "ligier-jsp4": { sound: LIGIER_JSP4_SOUND, maxIdleRpm: 1500 },
   "audi-r8-hit": { sound: AUDI_R8_HIT_SOUND, maxIdleRpm: 1500 },
+  "oreca-07": { sound: ORECA_07_SOUND, maxIdleRpm: 2600 },
   "lc-lmdh": { sound: LC_LMDH_SOUND, maxIdleRpm: 2200, authorLevels: true },
   // [spec engine.ini MINIMUM]
   "nissan-r33-jgtc": { sound: NISSAN_R33_SOUND, maxIdleRpm: 1400 },
@@ -333,15 +335,19 @@ for (const [bankId, { sound, maxIdleRpm, authorLevels }] of seenBanks) {
       `${bankId} tractionControl (${m.tractionControl.file}): valid channels & rms`,
       (m.tractionControl.channels === 1 || m.tractionControl.channels === 2) && m.tractionControl.rms > 0.02
     );
-    // A cut baked through each view's tracks: a loop per view, both views, each with its own gain
+    // A cut baked through each view's tracks: a loop per view, each with its own gain; a view the bank has no traction
+    // control in (the Oreca 07's cockpit) has no loop and gain 0, the other view's loop still there
     const tcViews = m.tractionControl.views;
     if (tcViews) {
       for (const v of ["int", "ext"] as const) {
         const e = tcViews[v];
         if (e) referencedFiles.add(e.file);
+        const gain = m.tractionControl.gain?.[v] ?? 0;
         check(
-          `${bankId} tractionControl.views.${v} (${e?.file}): valid channels & rms, at its own gain`,
-          !!e && (e.channels === 1 || e.channels === 2) && e.rms > 0.02 && (m.tractionControl.gain?.[v] ?? 0) > 0
+          `${bankId} tractionControl.views.${v} (${e?.file ?? "none"}): valid channels & rms at its own gain, or silent there`,
+          e
+            ? (e.channels === 1 || e.channels === 2) && e.rms > 0.02 && gain > 0
+            : gain === 0 && !!tcViews[v === "int" ? "ext" : "int"]
         );
       }
     }

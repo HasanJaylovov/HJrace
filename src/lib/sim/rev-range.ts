@@ -29,6 +29,8 @@ export function revRangeFor(carId: string | undefined): [number, number] {
   if (carId === "ligier-jsp4") return [6300, 6830];
   // The R8's wheel and dash LEDs, the first at 8100 rpm, all lit at 9300 [spec digital_instruments.ini]
   if (carId === "audi-r8-hit") return [8100, 9300];
+  // The Oreca's wheel LEDs, the first at 5900 rpm, all lit at 8700 [spec digital_instruments.ini]
+  if (carId === "oreca-07") return [5900, 8700];
   // The LC-LMDH's lights come on late, as the 963's do, the first at 89 % of the limiter [963], up to the engine speed
   // its regulated power curve is set on (the lights' last stage) [claim]
   if (carId === "lc-lmdh") return [7350, 8100];

@@ -400,7 +400,7 @@ async function main() {
     // Include all closed-wheel classes (GT3, Prototype, Classic, Road) when seeding the closed-wheel ('gt3') line
     const vehicles =
       line === 'gt3'
-        ? ['lc-lmdh', 'amg-gt3', 'bmw-m6-gt3', 'mx5-gt4', 'mtr-496r', 'zonda-c12r', 'ligier-jsp4', 'audi-r8-hit', 'bmw-m1-procar', 'porsche-934-rsr', 'copa-montana', 'nissan-r33-jgtc', 'nissan-r32-jtcc', 'chaparral-2d', 'chaparral-2d-67', 'vw-scirocco-gtx', 'liana']
+        ? ['lc-lmdh', 'amg-gt3', 'bmw-m6-gt3', 'mx5-gt4', 'mtr-496r', 'zonda-c12r', 'ligier-jsp4', 'audi-r8-hit', 'oreca-07', 'bmw-m1-procar', 'porsche-934-rsr', 'copa-montana', 'nissan-r33-jgtc', 'nissan-r32-jtcc', 'chaparral-2d', 'chaparral-2d-67', 'vw-scirocco-gtx', 'liana']
         : ['lc26', 'f12026-car'];
     // Corner segments from the current line's own lap (the first judge's), for stitching
     const segs = cornerSegments(oldLaps[0].v, cornerMinima(oldLaps[0].v, t.ds));
