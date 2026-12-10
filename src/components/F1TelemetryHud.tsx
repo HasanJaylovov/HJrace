@@ -1359,8 +1359,9 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
     {/* (not over the podium, which names the cars itself) */}
     {props.watch && !paused && !props.replay && !podiumUp ? (
       <div dir={pageDir}>
-        {/* The race as it stands this frame (the snapshot's own is only sent again when its shape changes) */}
-        <WatchHud {...props.watch} race={props.watch.race ? (telemetry.race ?? props.watch.race) : undefined} />
+        {/* The race as it stands this frame (the snapshot's own is only sent again when its shape changes, and the
+            shared layer only renders when its own layout moves) */}
+        {live(LIVE_KEYS, (t) => (props.watch ? <WatchHud {...props.watch} race={props.watch.race ? (t.race ?? props.watch.race) : undefined} /> : null))}
       </div>
     ) : null}
 

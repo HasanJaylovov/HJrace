@@ -172,6 +172,9 @@ export class HudShellStructWatch {
     k[n++] = Boolean(r?.blueFlagWarn);
     k[n++] = r?.lappedAhead;
     k[n++] = Boolean(r?.giveBack);
+    // A room's race director's flag (race-flags.ts): the yellow chip stands down under it
+    k[n++] = r?.raceFlag?.kind;
+    k[n++] = Boolean(r?.raceFlag?.ending);
     const feed = r?.raceControl;
     k[n++] = feed?.length;
     k[n++] = feedAt(feed, "first");
