@@ -28,7 +28,7 @@
     "descriptionTimed": "{car} · {minutes} 分鐘 · 每小時一場",
     "raceCarTimed": "{car} · {minutes} 分鐘",
     "long": "長距離賽",
-    "longRaceTyres": "與其他玩家比賽時不設進站：請在車庫選擇能撐過 {minutes} 分鐘的輪胎。",
+    "longRaceTyres": "可以進站：維修人員會在你的維修區換上新胎。較硬的輪胎更耐用，可能省下一次進站。",
     "weekly": "每週",
     "seatsTaken": "已報名 <b>{count} / {seats}</b>",
     "inSplit": "<b>分組 {split}</b> · 已報名 {count} / {seats}",

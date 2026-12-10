@@ -28,7 +28,7 @@
     "descriptionTimed": "{car} · {minutes}분 · 매시간",
     "raceCarTimed": "{car} · {minutes}분",
     "long": "장거리 레이스",
-    "longRaceTyres": "다른 플레이어와의 레이스에서는 피트 스톱이 없습니다. 차고에서 {minutes}분 동안 버틸 수 있는 타이어를 선택하십시오.",
+    "longRaceTyres": "피트 스톱이 가능합니다. 크루가 피트 박스에서 새 타이어로 교체합니다. 더 단단한 타이어는 더 오래 버텨 정차를 건너뛸 수도 있습니다.",
     "weekly": "주간",
     "seatsTaken": "<b>{count} / {seats}</b>자리 참가",
     "inSplit": "<b>스플릿 {split}</b> · {count} / {seats}자리 참가",

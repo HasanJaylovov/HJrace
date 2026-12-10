@@ -28,7 +28,7 @@
     "descriptionTimed": "{car} · {minutes} min · ogni ora",
     "raceCarTimed": "{car} · {minutes} min",
     "long": "Gara lunga",
-    "longRaceTyres": "Nessuna sosta ai box contro altri giocatori: scegli in garage gomme che durino {minutes} minuti.",
+    "longRaceTyres": "Soste ai box consentite: la tua squadra monta gomme nuove nel tuo box. Una gomma più dura dura di più e può risparmiarti la sosta.",
     "weekly": "Settimanale",
     "seatsTaken": "<b>{count} / {seats}</b> posti occupati",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} posti occupati",

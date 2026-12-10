@@ -28,7 +28,7 @@
     "descriptionTimed": "{car} · {minutes} د · كل ساعة",
     "raceCarTimed": "{car} · {minutes} د",
     "long": "سباق طويل",
-    "longRaceTyres": "لا توجد توقفات صيانة ضد اللاعبين الآخرين: اختر من المرآب إطارات تدوم {minutes} دقيقة.",
+    "longRaceTyres": "التوقفات للصيانة متاحة: يركّب فريقك إطارات جديدة في مربعك. الإطار الأقسى يدوم أطول وقد يغنيك عن التوقف.",
     "weekly": "أسبوعي",
     "seatsTaken": "<b>{count} / {seats}</b> مقاعد محجوزة",
     "inSplit": "<b>المجموعة {split}</b> · {count} / {seats} مقاعد محجوزة",

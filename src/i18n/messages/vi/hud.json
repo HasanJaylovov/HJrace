@@ -28,7 +28,7 @@
     "descriptionTimed": "{car} · {minutes} phút · mỗi giờ",
     "raceCarTimed": "{car} · {minutes} phút",
     "long": "Đua dài",
-    "longRaceTyres": "Không dừng pit khi đua với người chơi khác: hãy chọn trong garage loại lốp trụ được {minutes} phút.",
+    "longRaceTyres": "Được phép dừng pit: đội của bạn thay lốp mới tại ô pit của bạn. Lốp cứng hơn bền hơn và có thể giúp bạn không phải dừng.",
     "weekly": "Hằng tuần",
     "seatsTaken": "Đã có <b>{count} / {seats}</b> chỗ",
     "inSplit": "<b>Split {split}</b> · đã có {count} / {seats} chỗ",

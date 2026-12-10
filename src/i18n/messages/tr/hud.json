@@ -28,7 +28,7 @@
     "descriptionTimed": "{car} · {minutes} dk · her saat",
     "raceCarTimed": "{car} · {minutes} dk",
     "long": "Uzun yarış",
-    "longRaceTyres": "Diğer oyunculara karşı pit stop yok: garajda {minutes} dakika dayanacak lastikler seç.",
+    "longRaceTyres": "Pit stoplar serbest: ekibin pit alanında yeni lastik takar. Daha sert bir lastik daha uzun dayanır ve seni duruştan kurtarabilir.",
     "weekly": "Haftalık",
     "seatsTaken": "<b>{count} / {seats}</b> yer dolu",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} yer dolu",

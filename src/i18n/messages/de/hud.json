@@ -28,7 +28,7 @@
     "descriptionTimed": "{car} · {minutes} min · jede Stunde",
     "raceCarTimed": "{car} · {minutes} min",
     "long": "Langes Rennen",
-    "longRaceTyres": "Keine Boxenstopps gegen andere Spieler: Wähle in der Garage Reifen, die {minutes} Minuten halten.",
+    "longRaceTyres": "Boxenstopps sind erlaubt: Deine Crew zieht in deiner Box frische Reifen auf. Ein härterer Reifen hält länger und kann dir den Stopp sparen.",
     "weekly": "Wochenchallenge",
     "seatsTaken": "<b>{count} / {seats}</b> Plätze belegt",
     "inSplit": "<b>Split {split}</b> · {count} / {seats} Plätze belegt",
