@@ -705,6 +705,25 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     rearFlareSizeM: 0.18,
     measured: true,
   },
+  // From porsche-911-rsr.glb: the headlamps on the front wings (lights.ini LIGHT_5, the flashing main beam, in the
+  // housings of LIGHT_2 and LIGHT_3), the tail-light strips (LIGHT_0), the brake lamps behind them (BRAKE_0) and the
+  // rain light on the centre line (LIGHT_1)
+  "porsche-911-rsr": {
+    halfWidthM: 0.7,
+    heightM: 0.63,
+    frontZM: 1.63,
+    rearHalfWidthM: 0.63,
+    rearHeightM: 0.68,
+    rearZM: -1.95,
+    flareSizeM: 0.24,
+    rearFlareSizeM: 0.14,
+    rearLamps: rearPairs([
+      [0.629, 0.679, -1.951, 0.14],
+      [0.594, 0.66, -2.048, 0.12],
+      [0, 0.747, -2.182, 0.08],
+    ]),
+    measured: true,
+  },
   "porsche-934-rsr": {
     halfWidthM: 0.63,
     heightM: 0.63,

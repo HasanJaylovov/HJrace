@@ -188,6 +188,7 @@ const MODELS: [string, VehicleModelId, boolean][] = [
   ['ETSEIB Motorsport CAT04', 'cat04', false],
   ['BMW M6 GT3', 'bmw-m6-gt3', false],
   ['Mazda MX-5 NE GT4', 'mx5-gt4', false],
+  ['Porsche 911 RSR', 'porsche-911-rsr', false],
   ['KA100 Kart', 'ka100', false],
   ['Liana', 'liana', false],
 ];
