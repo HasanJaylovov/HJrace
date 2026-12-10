@@ -293,6 +293,10 @@ const TREAD_HALF_WIDTH_SHARE = 0.42;
 const ROAD_ATTITUDE_PROBE_UP_M = 1.5;
 /** Placement: steepest grade or camber the car is seated on (rad, ≈34°: Daytona's 31° turn banking) */
 const ROAD_ATTITUDE_MAX_RAD = 0.6;
+/** A car on the rail: the share of its cornering force its tyres drag back (`railPowerShare`) */
+const RAIL_SCRUB_SHARE = 0.06;
+/** Engine speed (share of the redline) a car on the rail in top gear counts as on its limiter (`railPowerShare`) */
+const RAIL_LIMITER_SHARE = 0.97;
 /** Steepest slope a contact patch's plane may take (rise over run): the grade or camber a car is seated on */
 const CONTACT_MAX_SLOPE = Math.tan(ROAD_ATTITUDE_MAX_RAD);
 /**
@@ -3025,6 +3029,34 @@ export class VehiclePhysics {
     }
 
     this.updateOutputs(stepDt);
+  }
+
+  /**
+   * The share of the engine's power a car on the rail needs at its last step (`driveTrackRail`): the air's drag, the
+   * tyres' rolling and cornering scrub, the climb and the change of speed at `speedMs`, against the power the rail's
+   * own model gives at this engine speed (as its `iceMechanicalPowerW` reads it). For the fuel a Tier 3 car burns
+   * (race-fuel.ts `railFuelThrottle`); 0 standing still. All of it on the limiter in top gear: a car geared short of
+   * the top speed its drag allows (a kart, a Formula Student car) runs its straights flat out against the limiter
+   */
+  public railPowerShare(speedMs: number, accelMs2: number, latAccelMs2: number, gradeSin: number): number {
+    const v = Math.max(0, speedMs);
+    if (v < 0.5) return 0;
+    const redlineRpm = Math.max(this.config.engine.idleRpm + 500, this.config.gearbox.gears.redline_rpm);
+    if (this.gear >= this.config.gearbox.ratios.length && this.rpm >= RAIL_LIMITER_SHARE * redlineRpm) return 1;
+    const m = this.totalMassKg;
+    const tyre = this.tyres[1].data.modelData;
+    const rolling = (tyre.rollingResistance + (tyre.rollingResistanceSpeedSq ?? 0) * v * v) * m * G;
+    // A tyre cornering at a slip angle drags back about that angle's share of its side force (≈ 0.06 rad at the limit)
+    const scrub = RAIL_SCRUB_SHARE * m * Math.abs(latAccelMs2);
+    const needW = (this.aeroDragN + rolling + scrub + m * G * gradeSin + m * accelMs2) * v;
+    const availW = this.railEnginePowerW(1);
+    return availW > 0 ? clamp(needW / availW, 0, 1) : 0;
+  }
+
+  /** The engine's power on the rail at `throttle` and the engine speed of its last step (the rail's power model, W) */
+  public railEnginePowerW(throttle: number): number {
+    const redlineRpm = Math.max(this.config.engine.idleRpm + 500, this.config.gearbox.gears.redline_rpm);
+    return clamp(throttle, 0, 1) * this.peakEnginePowerW * (0.35 + 0.65 * clamp(this.rpm / redlineRpm, 0, 1));
   }
 
   /**

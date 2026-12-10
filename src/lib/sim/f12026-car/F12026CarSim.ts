@@ -19,6 +19,7 @@ import {
   clampChassisSetup,
   DEFAULT_CHASSIS_SETUP,
   FUEL_KG_PER_L,
+  FUEL_LOAD,
   pctScale,
   startingFuelKg,
   STEER_RATIO_BASE,
@@ -67,6 +68,7 @@ import type { WeatherContactSample } from '../weather';
 import { SLICK_TRAITS, evaluateWlfGripMultiplier, wetGripFactor, wetnessFromWater } from '../wet-tyres';
 import { tyreGaugePressureAtTemperature } from '../tyre-pressure';
 import { FULL_REALISM, type SimRealismFlags } from '../sim-realism';
+import { RACE_FUEL_PACE, raceStartFuel, railFuelThrottle, railFuelTrim, type RaceFuelLap, type RaceFuelLoad } from '../race-fuel';
 import {
   FLYING_SLOT_SPACING_M,
   flyingStartPoint,
@@ -1925,8 +1927,13 @@ export class F12026CarSim implements SimulatorCar {
   private drsPressPending = false;
   private boostRemainingS = 0;
   private boostCooldownS = 0;
-  /** Fuel on board (kg): the garage's starting load at each restart (`fillFuel`) */
+  /** Fuel on board (kg): the garage's starting load at each restart (`fillFuel`), or a race's (`setRaceFuel`) */
   private fuelKg = 0;
+  /**
+   * A race's fuel (race-fuel.ts): set by the race at the grid, the car burns its fuel whatever the realism says;
+   * `spared`, its engine keeps firing on an empty tank. Null: the garage's load, burnt only with `realism.fuelUse`
+   */
+  private raceFuel: { spared: boolean } | null = null;
   /** The profile's TC / ABS gains over the defaults */
   private readonly aidControl: AidControlProfile;
   /** Rim lock each way (deg): `maxRoadWheelDeg` × the profile's steering ratio */
@@ -2346,13 +2353,65 @@ export class F12026CarSim implements SimulatorCar {
     this.telemetry.fuelKg = Number(this.fuelKg.toFixed(2));
   }
 
+  /** Fuel is burnt: the realism's fuel use (off at every level), or a race's fuel (`setRaceFuel`) */
+  private get burnsFuel(): boolean {
+    return this.realism.fuelUse || this.raceFuel !== null;
+  }
+
+  /**
+   * A race's fuel (race-fuel.ts): the race's load into the car at its grid, with the spring preloads set for it, burnt
+   * from here on whatever the realism says. Null: the garage's load back in, and none burnt (leaving the race)
+   */
+  public setRaceFuel(load: RaceFuelLoad | null): void {
+    if (!load) {
+      if (this.raceFuel === null) return;
+      this.raceFuel = null;
+      this.fillFuel();
+      return;
+    }
+    const start = raceStartFuel(load, this.chassis.fuelDeltaKg, FUEL_LOAD[this.setupCar]);
+    this.raceFuel = { spared: start.spared };
+    this.fuelKg = start.kg;
+    this.vehicle.setFuelMass(this.fuelKg);
+    this.vehicle.refreshStaticGeometry();
+    this.telemetry.fuelKg = Number(this.fuelKg.toFixed(2));
+  }
+
+  /**
+   * One lap's fuel of this car on `plan` at the fastest AI pace (race-fuel.ts): a copy of it driven a flying lap on the
+   * Tier 3 rail, burning as a far AI car does, from a full tank. Null when the lap is not done in `maxS` of driving
+   */
+  public raceFuelLap(plan: AiDrivePlan, maxS = 900): RaceFuelLap | null {
+    const car = this.createAiPeerCar();
+    car.aiAutopilot = true;
+    car.aiPaceScale = RACE_FUEL_PACE;
+    car.aiPlan = plan;
+    car.resetToStartGrid(true, 0, undefined, false, true);
+    car.setRaceFuel({ needKg: FUEL_LOAD[car.setupCar].maxKg, ownOffset: false });
+    car.aiPhysicsLod(3);
+    const dt = 1 / 60;
+    const lap0 = car.telemetry.lapCount;
+    let fuel0 = -1;
+    for (let t = 0; t < maxS; t += dt) {
+      car.step(dt, {});
+      const laps = car.telemetry.lapCount - lap0;
+      if (laps === 1 && fuel0 < 0) fuel0 = car.fuelKg;
+      if (laps >= 2) {
+        const lapS = (car.telemetry.lastLapTimeMs ?? 0) / 1000;
+        return lapS > 0 && fuel0 >= car.fuelKg && car.fuelKg > 0 ? { kgPerLap: fuel0 - car.fuelKg, lapS, tankKg: FUEL_LOAD[car.setupCar].maxKg } : null;
+      }
+    }
+    return null;
+  }
+
   /**
    * Garage chassis setup as offsets from the car's baseline. Springs, bars, dampers and wings are read live by
    * VehiclePhysics; a ride-height change re-derives the spring preloads, so the car settles at the new height.
    */
   public applyChassisSetup(setup: ChassisSetup): void {
     const s = clampChassisSetup(setup);
-    const refuel = s.fuelDeltaKg !== this.chassis.fuelDeltaKg;
+    // A race's fuel stays the race's: the garage's load goes in at the next start
+    const refuel = s.fuelDeltaKg !== this.chassis.fuelDeltaKg && this.raceFuel === null;
     this.chassis = s;
     const car = this.setupCar;
     // A new fuel load is put in the car now (and at every restart); other changes leave the fuel burnt so far.
@@ -2813,7 +2872,9 @@ export class F12026CarSim implements SimulatorCar {
     this.runActive = false;
     this.atRestOnLine = false;
     this.speedLimiterMs = undefined;
-    // Fuelled before it is seated, so it settles at the ride height of that load
+    // Fuelled before it is seated, so it settles at the ride height of that load: the garage's, a race's going in after
+    // (`setRaceFuel`)
+    this.raceFuel = null;
     this.fillFuel();
     const L = this.track.totalLengthM;
     if (flyingStart) {
@@ -3195,13 +3256,17 @@ export class F12026CarSim implements SimulatorCar {
       const lim = !this.aiAutopilot && !held ? applySpeedLimiter(v.speedMs, this.speedLimiterMs, cmd.throttle, cmd.brake) : null;
       const limited = lim?.active === true;
       v.electricDrivePitLimited = limited;
-      const baseCut = this.fuelKg > 0 || !this.realism.fuelUse || (this.aiAutopilot && !this.aiSelfRecovery) ? cmd.ignitionCut : 0;
+      const baseCut =
+        this.fuelKg > 0 || !this.burnsFuel || (this.aiAutopilot && !this.aiSelfRecovery) || this.raceFuel?.spared === true
+          ? cmd.ignitionCut
+          : 0;
       // While pinned on the grid, pre-rev AI cars to launch RPM with clutch open and brake held so they launch briskly
       const aiGridRev = pinned && this.aiAutopilot ? this.aiPreRevThrottle() : 0;
       const vin: VehicleInputs = {
         throttle: pinned && this.aiAutopilot ? aiGridRev : lim ? lim.throttle : cmd.throttle,
         // An empty tank (fuel is only burnt with fuel use on): the engine no longer fires. A race field's own car is
-        // spared: it starts on a load nobody chose and has no pit stop to take
+        // spared: it starts on a load nobody chose and has no pit stop to take; so is a car on a race's load that its
+        // driver did not cut short (race-fuel.ts)
         ignitionCut: limited && lim ? Math.min(baseCut, lim.ignitionCut) : baseCut,
         brake: pinned ? 1 : lim ? lim.brake : cmd.brake,
         brakeWheelScale: pinned ? undefined : cmd.brakeWheelScale,
@@ -3242,7 +3307,7 @@ export class F12026CarSim implements SimulatorCar {
       const p = this.profile;
       // A flow given outright wins (a car imported on this car's profile brings its own consumption)
       const byWork = p.fuelLPerS1000Rpm === undefined && p.fuelFlowCurveKgS === undefined && p.fuelFlowKgS === undefined ? p.fuelFromEngineWork : undefined;
-      if (byWork && this.fuelKg > 0 && this.realism.fuelUse) {
+      if (byWork && this.fuelKg > 0 && this.burnsFuel) {
         // The engine's work at the crank over its efficiency and the fuel's heating value, and its idle while it runs
         const running = !v.telemetry.engineStalled && !v.electricOnly && v.rpm > 0.5 * this.config.engine.idleRpm;
         const fuelJPerKg = byWork.brakeThermalEfficiency * byWork.lowerHeatingValueMJPerKg * 1e6;
@@ -3251,7 +3316,7 @@ export class F12026CarSim implements SimulatorCar {
           this.fuelKg = Math.max(0, this.fuelKg - burnKgS * CONTROL_DT_S);
           v.setFuelMass(this.fuelKg);
         }
-      } else if (v.telemetry.throttle > 0.01 && this.fuelKg > 0 && this.realism.fuelUse) {
+      } else if (v.telemetry.throttle > 0.01 && this.fuelKg > 0 && this.burnsFuel) {
         const mapFlowMult = v.engineMap === 1 ? 1.04 : v.engineMap === 2 ? 1.0 : v.engineMap === 3 ? 0.96 : v.engineMap === 4 ? 0.90 : 0.85;
         const perRpm = this.profile.fuelLPerS1000Rpm;
         const flowLut = this.fuelFlowCurveLut;
@@ -4585,28 +4650,38 @@ export class F12026CarSim implements SimulatorCar {
 
     v.driveTrackRail(x, y, z, yawRad, gradeRad, bankRad, this.railSpeedMs, yawRateRadS, steerRad, throttle, brake, steppedS);
 
-    // Fuel consumption matching the rigid-body tick formula
-    const p = this.profile;
-    const byWork = p.fuelLPerS1000Rpm === undefined && p.fuelFlowCurveKgS === undefined && p.fuelFlowKgS === undefined ? p.fuelFromEngineWork : undefined;
-    if (byWork && this.fuelKg > 0 && this.realism.fuelUse) {
-      const fuelJPerKg = byWork.brakeThermalEfficiency * byWork.lowerHeatingValueMJPerKg * 1e6;
-      const burnKgS = fuelJPerKg > 0 ? Math.max(byWork.idleKgS, v.iceMechanicalPowerW / fuelJPerKg) : 0;
-      if (burnKgS > 0) {
-        this.fuelKg = Math.max(0, this.fuelKg - burnKgS * steppedS);
+    // Fuel consumption by the rigid-body tick formula, at the throttle the full-physics driver would hold here: flat out
+    // while gaining speed, off on the brakes, else the power that holds the speed (race-fuel.ts `railFuelThrottle`),
+    // trimmed to the car's full-physics lap (`railFuelTrim`)
+    if (this.burnsFuel && this.fuelKg > 0) {
+      const p = this.profile;
+      const byWork = p.fuelLPerS1000Rpm === undefined && p.fuelFlowCurveKgS === undefined && p.fuelFlowKgS === undefined ? p.fuelFromEngineWork : undefined;
+      const fuelThrottle = railFuelThrottle(
+        this.railSpeedMs > prevSpeed + 1e-6,
+        brake > 0,
+        v.railPowerShare(this.railSpeedMs, accelMs2, Math.abs(this.railSpeedMs * yawRateRadS), clamp(sample.slopeSin, -0.4, 0.4))
+      );
+      const trim = railFuelTrim(this.vehicleId);
+      if (byWork) {
+        const fuelJPerKg = byWork.brakeThermalEfficiency * byWork.lowerHeatingValueMJPerKg * 1e6;
+        const burnKgS = fuelJPerKg > 0 ? trim * Math.max(byWork.idleKgS, v.railEnginePowerW(fuelThrottle) / fuelJPerKg) : 0;
+        if (burnKgS > 0) {
+          this.fuelKg = Math.max(0, this.fuelKg - burnKgS * steppedS);
+          v.setFuelMass(this.fuelKg);
+        }
+      } else if (fuelThrottle > 0.01) {
+        const mapFlowMult = v.engineMap === 1 ? 1.04 : v.engineMap === 2 ? 1.0 : v.engineMap === 3 ? 0.96 : v.engineMap === 4 ? 0.90 : 0.85;
+        const perRpm = this.profile.fuelLPerS1000Rpm;
+        const flowLut = this.fuelFlowCurveLut;
+        const baseFlowKgS =
+          perRpm !== undefined
+            ? (v.rpm / 1000) * perRpm * FUEL_KG_PER_L
+            : flowLut
+              ? flowLut.evaluate(v.rpm)
+              : (this.profile.fuelFlowKgS ?? 0.0278);
+        this.fuelKg = Math.max(0, this.fuelKg - trim * baseFlowKgS * mapFlowMult * fuelThrottle * steppedS);
         v.setFuelMass(this.fuelKg);
       }
-    } else if (throttle > 0.01 && this.fuelKg > 0 && this.realism.fuelUse) {
-      const mapFlowMult = v.engineMap === 1 ? 1.04 : v.engineMap === 2 ? 1.0 : v.engineMap === 3 ? 0.96 : v.engineMap === 4 ? 0.90 : 0.85;
-      const perRpm = this.profile.fuelLPerS1000Rpm;
-      const flowLut = this.fuelFlowCurveLut;
-      const baseFlowKgS =
-        perRpm !== undefined
-          ? (v.rpm / 1000) * perRpm * FUEL_KG_PER_L
-          : flowLut
-            ? flowLut.evaluate(v.rpm)
-            : (this.profile.fuelFlowKgS ?? 0.0278);
-      this.fuelKg = Math.max(0, this.fuelKg - baseFlowKgS * mapFlowMult * throttle * steppedS);
-      v.setFuelMass(this.fuelKg);
     }
 
     // Lap-wrap ERS allowance reset & overtake detection observation

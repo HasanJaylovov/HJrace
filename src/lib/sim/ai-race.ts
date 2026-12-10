@@ -81,6 +81,8 @@ export interface AiRace {
   repairPlayerDamage?(): void;
   /** Pit stops every car has to make this race (RaceSetup.pitStops); 0: none */
   pitStopsRequired: number;
+  /** Fuel use (RaceSetup.fuelUse, race-fuel.ts), read at the next `startRace`: absent or false, every car on its fixed load */
+  fuelUse?: boolean;
   /** The race's rules close the overtaking aids inside a yellow zone (race-rules.ts) */
   lockAidsInYellow: boolean;
   /** Open-wheel mandatory two-dry-compound rule (race-rules.ts) */

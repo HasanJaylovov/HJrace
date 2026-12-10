@@ -70,6 +70,7 @@ export const CAR_CALLABLE = [
   "setTrackEvolutionSample",
   "setWeatherSample",
   "setSimRealism",
+  "setRaceFuel",
   "setEnergySession",
   "activateBoostOverride",
   "applyRigidBodyCollision",
@@ -98,6 +99,8 @@ export interface RaceStartSetup {
   qualifying?: QualifyingGridInput;
   /** Pit stops every car has to make (`AiRace.pitStopsRequired`) */
   pitStops?: number;
+  /** Fuel use (`AiRace.fuelUse`); absent: off */
+  fuelUse?: boolean;
 }
 
 /**

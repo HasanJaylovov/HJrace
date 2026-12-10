@@ -308,6 +308,14 @@ export interface SimulatorCar {
   setWeatherSample?(sample: import('./weather').WeatherContactSample): void;
   /** Simulation realism level's switches (tyre wear, temperature grip, fuel use, wet severity) */
   setSimRealism?(flags: import('./sim-realism').SimRealismFlags): void;
+  /**
+   * A race's fuel (the race rule Fuel use, race-fuel.ts): the race's load goes in at the grid and is burnt from there,
+   * whatever the realism says. Null: the garage's load back in, burning none (the session left the race). A placement
+   * (`resetToStartGrid`) puts the garage's load back too
+   */
+  setRaceFuel?(load: import('./race-fuel').RaceFuelLoad | null): void;
+  /** One lap's fuel of this car on an AI plan at the fastest AI pace, measured on a copy of it (race-fuel.ts) */
+  raceFuelLap?(plan: import('./ai/drive-plan').AiDrivePlan): import('./race-fuel').RaceFuelLap | null;
   /** A time trial is driven (true) or practice (false): a 2026 F1 car's energy allowances (qualifying's or practice's) */
   setEnergySession?(timeTrial: boolean): void;
   /** An AI car that fits the tyres the weather calls for (`TrackEnvironment` swaps them) */

@@ -119,6 +119,7 @@ const MEMBERS: Record<keyof SimulatorCar, MemberKind> = {
   setOvertakingRules: "call",
   setDamageEffects: "call",
   setSimRealism: "call",
+  setRaceFuel: "call",
   setEnergySession: "call",
   invalidateLap: "liveCall",
   setAeroWakeState: "liveCall",
@@ -146,6 +147,7 @@ const MEMBERS: Record<keyof SimulatorCar, MemberKind> = {
   towBrakeLossMs2: "localCall",
   aiBaseSpeedProfile: "localCall",
   createAiPeerCar: "localCall",
+  raceFuelLap: "localCall",
 
   renderLeadS: "own",
   drawLapTimeS: "own",
