@@ -416,10 +416,11 @@ def road_profile_height(yp, hw, lat):
     return float(u * ease(j + 1) + (1.0 - u) * ease(j + 2))
 
 
-def smooth_road_profile(yprof, width, ds, sigma=1.5, crest_r=400.0, dip_r=120.0):
+def smooth_road_profile(yprof, width, ds, sigma=1.5, crest_r=400.0, dip_r=120.0, residual=ROAD_RESIDUAL_M):
     """A race track is a smooth banked plane across its width: scans carry humps and overlapping layers (a 0.5 m,
     10 m long ridge on one half of the road launches a car at 120 km/h). Fit the bank plane
-    through the road points, keep at most a few cm of residual, then smooth that residual along the track:
+    through the road points, keep at most `residual` of departure from it (a few cm; `roadResidualM` for a road that
+    is not one plane, such as an oval's flat apron below its banking), then smooth that residual along the track:
     sigma 1.5 samples (~7.5 m) takes out 10-20 m scan ripple (a washboard at speed) and keeps >80% of crests of 80 m+.
     Then vertical curves along each line: crests no sharper than `crest_r` (R 400 m by default: taken flat at
     230 km/h without going light), compressions no sharper than `dip_r` (R 120 m)."""
@@ -431,7 +432,7 @@ def smooth_road_profile(yprof, width, ds, sigma=1.5, crest_r=400.0, dip_r=120.0)
         coef, *_ = np.linalg.lstsq(A, yprof[i, on], rcond=None)
         plane = coef[0] + coef[1] * lat_a
         res = yprof[i] - plane
-        res[on] = np.clip(res[on], -ROAD_RESIDUAL_M, ROAD_RESIDUAL_M)
+        res[on] = np.clip(res[on], -residual, residual)
         yprof[i] = plane + res
     yprof = ndimage.gaussian_filter1d(yprof, sigma, axis=0, mode='wrap')
     for k in range(len(LAT)):
@@ -1306,11 +1307,14 @@ def subdivide_twisted_road(P, F, ncol, max_twist_m, k_lat=2):
 
 def collider_meshes(soup, road_set, kerb_mats, xz, rgt, yprof, width, bank, kerbL, kerbR, run, grav, wall, off, scan_kerbs=False,
                     surface_mats=None, edge_blend_m=None, wall_open=None, valid_runoff=None, closure=None, skip=None,
-                    road_twist_m=None, pit_lane_xz=None):
+                    road_twist_m=None, pit_lane_xz=None, blend_surfaces=True):
     """Hidden physics meshes in final world space (source world minus `off`). `scan_kerbs` (`scanKerbs`): the physics
     kerb is the scan's own kerb paint (scan_kerb_mesh) and no generated kerb is drawn over it. `skip`: samples with
     no surfaces (a point-to-point course's dead stretch; pass `wall_open` there too). `road_twist_m` (`roadTwistM`):
-    the road surface is cut finer where its quads twist more than this (subdivide_twisted_road)"""
+    the road surface is cut finer where its quads twist more than this (subdivide_twisted_road). `blend_surfaces`
+    off (`scanRunoff`): the run-off, gravel and grass take the scan's heights from the road's edge out instead of
+    easing off the road's plane (edge_blend), for a road that is the scan's own at its edge (an oval's banking above
+    its flat apron, whose plane carried a metre past the edge dug a ditch 0.4 m deep along it)"""
     n = len(xz)
 
     def prof_y(i, lat):
@@ -1547,10 +1551,10 @@ def collider_meshes(soup, road_set, kerb_mats, xz, rgt, yprof, width, bank, kerb
     flushL, flushR = wall[:, 0] - hw < 1.6, wall[:, 1] - hw < 1.6
     rL, rR = np.where(flushL, r0L, rL), np.where(flushR, r0R, rR)
     # 7 columns (like Grass below) so wide banked runoff (25+ m) steps every ~4 m instead of >13 m and stays inside the height window
-    out.append(('Track_Surface_Runoff', *merge([strip(-rL, -r0L, 7, None, 2.0, False, blend=True), strip(r0R, rR, 7, None, 2.0, False, blend=True)]),
+    out.append(('Track_Surface_Runoff', *merge([strip(-rL, -r0L, 7, None, 2.0, False, blend=blend_surfaces), strip(r0R, rR, 7, None, 2.0, False, blend=blend_surfaces)]),
                 {'surface': 'runoff'}))
     gL, gR = np.where(flushL, rL, rL + grav[:, 0]), np.where(flushR, rR, rR + grav[:, 1])
-    out.append(('Track_Surface_Gravel', *merge([strip(-gL, -rL, 3, None, 1.5, False, blend=True), strip(rR, gR, 3, None, 1.5, False, blend=True)]),
+    out.append(('Track_Surface_Gravel', *merge([strip(-gL, -rL, 3, None, 1.5, False, blend=blend_surfaces), strip(rR, gR, 3, None, 1.5, False, blend=blend_surfaces)]),
                 {'surface': 'gravel'}))
     # (1 m behind it: ground starting on the wall line, at the scan's wall-foot height, was a 10-17 cm invisible bump
     # under wheels running against the wall)
@@ -1563,7 +1567,7 @@ def collider_meshes(soup, road_set, kerb_mats, xz, rgt, yprof, width, bank, kerb
     for wv, sgn in ((wL, -1.0), (wR, 1.0)):
         k_in = ndimage.maximum_filter1d(np.clip(sgn * ks, 0, None), 17, mode='wrap')
         reach.append(np.minimum(wv + 12.0, np.maximum(wv + 2.0, 0.85 / np.maximum(k_in, 1e-6))))
-    out.append(('Track_Surface_Grass', *merge([strip(-reach[0], -gL, 7, None, 2.0, False, blend=True), strip(gR, reach[1], 7, None, 2.0, False, blend=True)]),
+    out.append(('Track_Surface_Grass', *merge([strip(-reach[0], -gL, 7, None, 2.0, False, blend=blend_surfaces), strip(gR, reach[1], 7, None, 2.0, False, blend=blend_surfaces)]),
                 {'surface': 'grass'}))
     if surface_mats is not None:
         out = reclassify_offroad(out, soup, off, *surface_mats)

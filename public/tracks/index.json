@@ -888,5 +888,26 @@
       "licenseUrl": "https://www.overtake.gg/downloads/sebring-2021.51408/"
     },
     "quality": "sim"
+  },
+  {
+    "id": "daytona",
+    "name": "Daytona International Speedway",
+    "layout": "Road course",
+    "country": "United States",
+    "city": "Daytona Beach",
+    "lengthM": 5745.12,
+    "turns": 12,
+    "direction": "anticlockwise",
+    "dataUrl": "/tracks/daytona/track_data.json",
+    "credit": {
+      "title": "Daytona",
+      "author": "joaozinfilipin373",
+      "url": "https://www.overtake.gg/downloads/daytona.81385/",
+      "short": null,
+      "license": "Used with permission",
+      "licenseUrl": "https://www.overtake.gg/downloads/daytona.81385/"
+    },
+    "type": "circuit",
+    "quality": "sim"
   }
 ]

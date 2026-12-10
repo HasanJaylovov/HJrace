@@ -15,7 +15,7 @@ import { LC25_CAR_CONFIG } from '@/lib/sim/f12025-car/Lc25Config';
 import { createTrackSampleBuffer, DEFAULT_TRACK_ID, planCheckFor, type BuiltTrackData } from '@/lib/track-data';
 import { resolveCarToCarObbCollision, type RigidBodyCollisionCar } from '@/lib/sim/track-evolution';
 import { TrackEnvironment } from '@/lib/sim/track-environment';
-import { AI_PIT_MOVE_OVER_M, AI_PIT_TAKEOVER_BEFORE_M, AiPitRun, ownStopWanted, pitBoxIndex, plannedStopLaps, type AiPitOrder } from '@/lib/sim/pit/ai-pit';
+import { AI_PIT_MOVE_OVER_M, AI_PIT_TAKEOVER_BEFORE_M, AiPitRun, lanePassesLine, ownStopWanted, pitBoxIndex, plannedStopLaps, type AiPitOrder } from '@/lib/sim/pit/ai-pit';
 import { repairS } from '@/lib/sim/pit/pit-stop';
 import { AiWeatherTyres } from '@/lib/sim/pit/ai-weather-tyres';
 import type { PitLaneModel } from '@/lib/sim/pit/pit-lane';
@@ -4933,6 +4933,15 @@ export class AiOpponentField implements AiRace {
   }
 
   /**
+   * The laps in which the car can still come in for a stop: not its last where the lane runs past the line
+   * (`lanePassesLine`), since it would take its flag in the lane
+   */
+  private stopLapsLeft(car: FieldCar): number {
+    const left = this.lapsLeft(car);
+    return this.pitLane && lanePassesLine(this.pitLane) ? left - 1 : left;
+  }
+
+  /**
    * The tyres for a stop: the kind the weather calls for when it calls for another (pit/ai-weather-tyres.ts); else rain
    * tyres stay on, a slick goes to the next harder one with most of the race left, else softer (a super soft, which
    * only some cars have, goes to the medium or the soft as the hard does)
@@ -4965,7 +4974,7 @@ export class AiOpponentField implements AiRace {
     if (!this.pitLane || !car.ai || car.pitRun || car.pitWant || car.finishTimeS !== null || car.retired) return;
     const lap = car.clock.lapsDone + 1;
     const left = this.lapsLeft(car);
-    if (car.pitLaps.length && car.pitLaps[0] <= lap && left >= 1) {
+    if (car.pitLaps.length && car.pitLaps[0] <= lap && this.stopLapsLeft(car) >= 1) {
       car.pitLaps.shift();
       car.pitWant = { compound: this.stopCompound(car), repairS: car.damage.pristine ? 0 : repairS(car.damage.overall, 0) };
       return;
@@ -5066,7 +5075,7 @@ export class AiOpponentField implements AiRace {
     const toTurn = ((((lane.entryTrackS(AI_PIT_TAKEOVER_BEFORE_M) - me.sMeters) % L) + L) % L);
     if (toTurn > AI_PIT_MOVE_OVER_M) return null;
     // Not when it will reach the turn-off too soon after the last car in (`turnIntoPits`): it stays on its line
-    if (!this.weatherTyres.entryOpen(car.code, this.raceTimeS + toTurn / Math.max(10, me.vxMs), this.lapsLeft(car) <= 1)) return null;
+    if (!this.weatherTyres.entryOpen(car.code, this.raceTimeS + toTurn / Math.max(10, me.vxMs), this.stopLapsLeft(car) <= 1)) return null;
     const sample = this.track.getSampleAtDistance(me.sMeters);
     const edge = lane.side * Math.max(0, sample.width / 2 - 1.6);
     const want = edge - aiLineOffsetM(sample, me.racingLineId);
@@ -5080,15 +5089,16 @@ export class AiOpponentField implements AiRace {
     // After the player's flag (phase 'finished') the others are still racing to theirs, and still make their stops
     if (!lane || !sim || !car.pitWant || car.pitRun || this.phase === 'lights') return false;
     if (car.finishTimeS !== null || car.retired || car.control?.mode !== 'racing') return false;
-    if (this.lapsLeft(car) < 1) {
+    if (this.stopLapsLeft(car) < 1) {
       car.pitWant = null;
       return false;
     }
     const L = this.track.totalLengthM;
     const past = ((((sim.sMeters - lane.entryTrackS(AI_PIT_TAKEOVER_BEFORE_M)) % L) + L) % L);
     if (past > 40) return false;
-    // One car at a time into the lane: one too soon after the last car in stays out a lap, unless this lap is its last
-    if (!this.weatherTyres.entryOpen(car.code, this.raceTimeS, this.lapsLeft(car) <= 1)) {
+    // One car at a time into the lane: one too soon after the last car in stays out a lap, unless this is its last
+    // chance to stop
+    if (!this.weatherTyres.entryOpen(car.code, this.raceTimeS, this.stopLapsLeft(car) <= 1)) {
       this.weatherTyres.turnedAway(car.code, this.raceTimeS);
       return false;
     }

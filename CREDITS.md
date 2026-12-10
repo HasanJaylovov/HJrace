@@ -40,6 +40,7 @@ People whose pull requests are in the game (the list the home page's About secti
   | Istanbul Park circuit (`public/tracks/istanbul_park/`) | Intercity İstanbul Park by **[Enver Bozkaya](https://www.enverbozkaya.com/) (SRTR)** (Used with the author's permission; the mod's other contributors are listed under *Istanbul Park*) |
   | Valencia Street Circuit (`public/tracks/valencia/`) | Valencia Street Circuit Revival by **gonzaluigi** (Used with permission) |
   | Sebring International Raceway (`public/tracks/sebring/`) | Sebring 2021 v1.2 by **MadBrain** ([PayPal](https://www.paypal.com/donate?hosted_button_id=8GVWVWLED9UUL)) (Used with permission) |
+  | Daytona International Speedway (`public/tracks/daytona/`) | Daytona by **joaozinfilipin373** (Used with permission) |
   | 2025 Pirelli tyre textures of the F1 cars (`public/cars/shared/tyres/pirelli-2025-ps-*.webp`) | By **Purple Sector** ([https://www.overtake.gg/members/purple-sector.3636642/](https://www.overtake.gg/members/purple-sector.3636642/), [https://www.patreon.com/cw/PurpleSector](https://www.patreon.com/cw/PurpleSector)) (Used with permission) |
   | Full-wet Pirelli tyre tread (`public/cars/shared/tyres/pirelli-2025-wet-nuzzi.webp`) and LC25 rain-tyre water-clearing / thermal ratios (`NUZZI_RAIN_TYRE_DESIGN` in `src/lib/sim/wet-tyres.ts`) | By **Nuzzi**, from an F1 tyre pack with wet physics on OverTake (Used with permission) |
   | 2026 Pirelli tyre sidewall texture (`public/cars/shared/tyres/pirelli-2026-sidewall-cx.webp`) and F1 rain-tyre temperature / wear curves | By **Cxjovich** ([https://www.overtake.gg/members/cxjovich.4261212/](https://www.overtake.gg/members/cxjovich.4261212/)), CC BY-NC-SA 4.0 (used with permission; non-commercial, share-alike) |
@@ -309,6 +310,10 @@ Each circuit below is created by **Nukedrop** ([https://www.patreon.com/cw/nuked
 #### Dunsfold Aerodrome (`public/tracks/dunsfold/`)
 
 * `"Dunsfold Aerodrome"`: AC Conversion v1.01 by **ACU** (2015, via [AssettoCorsa.club](https://assettocorsa.club/)) (`dunsfold`). No licence or permission on record. Converted the same way as the Mitja Bonca circuits (`scripts/tracks/port_ac_track.py`), plus the mod's own surface names mapped to road and run-off, the barriers opened where the lap passes beside and across itself, and run-off over the other leg's tarmac counted as road.
+
+#### Daytona International Speedway (`public/tracks/daytona/`)
+
+* `"Daytona"` ([https://www.overtake.gg/downloads/daytona.81385/](https://www.overtake.gg/downloads/daytona.81385/)) by **[joaozinfilipin373](https://www.overtake.gg/members/joaozinfilipin373.2162858/)** (`daytona`, the road course), used with permission. Made for rFactor: read from the mod's own scene, meshes and AI waypoints (`scripts/tracks/extract_rf1_track.py`, after `scripts/tracks/unpack_rf1_mas.py` unpacks its `.mas` archive) and built with `scripts/tracks/build_blender_track.py`. Its banked tarmac, patches and infield asphalt drive as road, its paddock roads and paving as run-off and its rumble strips as kerbs. Its road's rows take the mod's own road heights across the crease between the apron and the 31° banking, and its outside wall, standing square to the banking, is the barrier there.
 
 ### Surface detail textures (`public/surface/`)
 
