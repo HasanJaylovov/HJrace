@@ -87,12 +87,12 @@ export const raceLapsFor = (lapS: number): number => Math.max(MIN_RACE_LAPS, Mat
 export const RACE_MIN_SEATS = 12;
 
 /**
- * The pairs, chosen by hand so every circuit that races and every car is on the list (10 Dec 2026: 37 circuits, 21 cars,
- * 66 pairs), at most three pairs a circuit and the cars in fair shares. From RACE_PAIRS_FROM_MS a week deals 336 races
+ * The pairs, chosen by hand so every circuit that races and every car is on the list (14 Dec 2026: 38 circuits, 27 cars,
+ * 81 pairs), at most three pairs a circuit and the cars in fair shares. From RACE_PAIRS_FROM_MS a week deals 336 races
  * from it (48 a day between the long and the weekly races) in week-long decks, so every pair runs three times a week or
- * more: checked for every week of the challenge's rotation. The day-long decks before it held 66 at most (a 67th left a
- * pair two runs short in a week, and the shuffle being a fresh one each day, seven weeks of 2027 left one at two runs
- * even so; the week-long decks leave none, measured to 2030 on 10 Dec 2026). Only pairs where:
+ * more: checked for every week of the challenge's rotation, and none short to 2030 (measured 10 Dec 2026). The day-long
+ * decks before it held 66 at most (a 67th left a pair two runs short in a week, and the shuffle being a fresh one each
+ * day, seven weeks of 2027 left one at two runs even so; these 81 on day-long decks would leave 40). Only pairs where:
  * - the race fits: at least three laps at a good pace in RACE_TARGET_S (no Le Mans, no slow car on VIR's Grand Course);
  * - the AI races the car there cleanly, for the race against the AI a lone entrant gets: on its plan where the car has a
  *   passed plan check (track_data.json `aiPlans`, or `aiPlansByLine.gt3` for the cars that track plans their own way, as
@@ -101,10 +101,11 @@ export const RACE_MIN_SEATS = 12;
  *   seat 12, SPEEDVEGAS 15). Left out: the hill climbs, the kart track, Okayama's drift layout, Dunsfold, VIR Patriot,
  *   the Red Bull Ring's inner loop and Le Mans.
  * Lap times: the plan check's AI lap (hosted track files, 25 Nov 2026; Barbagallo's Liana on its new line, 1 Dec; the
- * Chaparral 2D's at Riverside's NASCAR course, 9 Dec), or the own driver's (scripts/ai/check-lines.ts --own on the
- * hosted track files, 7 Dec 2026; the MX-5 GT4's, Copa Montana's, JS P4's and CAT04's, 8 Dec; the Audi R8 Hypercar's at
- * Sebring, 9 Dec; the LMDh's and the AMG's at Daytona and the Copa Montana's at the Glen's short course, for NASCAR's
- * week there, 10 Dec).
+ * Chaparral 2D's at Riverside's NASCAR course, 9 Dec; the LC25's at Jeddah, 10 Dec), or the own driver's
+ * (scripts/ai/check-lines.ts --own on the hosted track files, 7 Dec 2026; the MX-5 GT4's, Copa Montana's, JS P4's and
+ * CAT04's, 8 Dec; the Audi R8 Hypercar's at Sebring, 9 Dec; the LMDh's and the AMG's at Daytona and the Copa Montana's at
+ * the Glen's short course, for NASCAR's week there, 10 Dec; the six GTE, GT1, LMP2 and Hypercar cars', the F1 2007's at
+ * Las Vegas and the Copa Montana's on Daytona's oval, 10 Dec, for the list from RACE_PAIRS_FROM_MS).
  */
 export const RACE_PAIRS: readonly RacePair[] = [
   // GT: the AMG and the BMW M4 in turn, the M6 and the MX-5 GT4
@@ -119,7 +120,17 @@ export const RACE_PAIRS: readonly RacePair[] = [
   { trackId: "sachsenring", vehicle: "bmw-m6-gt3", lapS: 86.3, ownDriver: true },
   { trackId: "vir_grand_west", vehicle: "bmw-m6-gt3", lapS: 161.3, ownDriver: true },
   { trackId: "chang", vehicle: "mx5-gt4", lapS: 111.9, ownDriver: true },
-  // The prototypes: the LMDh, the MTR 496R, the JS P4 and the R8 Hypercar
+  // From RACE_PAIRS_FROM_MS: the GTE cars (the 911 RSR, the 488 and the Vantage) and the GT-R GT1
+  { trackId: "watkins_glen", vehicle: "porsche-911-rsr", lapS: 117.4, ownDriver: true },
+  { trackId: "road_america", vehicle: "porsche-911-rsr", lapS: 133.4, ownDriver: true },
+  { trackId: "istanbul_park", vehicle: "ferrari-488-gte", lapS: 119.0, ownDriver: true },
+  { trackId: "grobnik", vehicle: "ferrari-488-gte", lapS: 87.6, ownDriver: true },
+  { trackId: "oschersleben", vehicle: "aston-vantage-gte", lapS: 92.4, ownDriver: true },
+  { trackId: "willow_springs", vehicle: "aston-vantage-gte", lapS: 79.8, ownDriver: true },
+  { trackId: "sachsenring", vehicle: "nissan-gtr-gt1", lapS: 91.9, ownDriver: true },
+  { trackId: "barbagallo", vehicle: "nissan-gtr-gt1", lapS: 59.5, ownDriver: true },
+  // The prototypes: the LMDh, the MTR 496R, the JS P4, the R8 Hypercar, and from RACE_PAIRS_FROM_MS the Oreca 07 and
+  // the Vanwall
   { trackId: "istanbul_park", vehicle: "lc-lmdh", lapS: 106.2, ownDriver: true },
   { trackId: "road_america_moto", vehicle: "lc-lmdh", lapS: 120.3, ownDriver: true },
   { trackId: "daytona", vehicle: "lc-lmdh", lapS: 94.4, ownDriver: true },
@@ -128,6 +139,10 @@ export const RACE_PAIRS: readonly RacePair[] = [
   { trackId: "vir_patriot_reverse", vehicle: "mtr-496r", lapS: 40.1 },
   { trackId: "jeddah", vehicle: "mtr-496r", lapS: 119.6, ownDriver: true },
   { trackId: "road_america", vehicle: "ligier-jsp4", lapS: 135.8, ownDriver: true },
+  { trackId: "daytona", vehicle: "oreca-07", lapS: 98.1, ownDriver: true },
+  { trackId: "spielberg", vehicle: "oreca-07", lapS: 85.2, ownDriver: true },
+  { trackId: "sebring", vehicle: "vanwall-680", lapS: 114.6, ownDriver: true },
+  { trackId: "rwanda_official", vehicle: "vanwall-680", lapS: 127.3, ownDriver: true },
   // Single-seaters: the 2026 prototype, the 2025 car and the 2007 grid
   { trackId: "grobnik", vehicle: "lc26", lapS: 64.9 },
   { trackId: "riverside", vehicle: "lc26", lapS: 77.7 },
@@ -139,9 +154,11 @@ export const RACE_PAIRS: readonly RacePair[] = [
   { trackId: "las_vegas", vehicle: "lc25", lapS: 98.2, ownDriver: true },
   { trackId: "valencia", vehicle: "lc25", lapS: 98.1, ownDriver: true },
   { trackId: "oschersleben", vehicle: "lc25", lapS: 66.3, ownDriver: true },
+  { trackId: "jeddah", vehicle: "lc25", lapS: 94.2 },
   { trackId: "jeddah", vehicle: "f1-2007", lapS: 106.1, ownDriver: true },
   { trackId: "monaco", vehicle: "f1-2007", lapS: 83.1, ownDriver: true },
   { trackId: "istanbul_park", vehicle: "f1-2007", lapS: 100.4, ownDriver: true },
+  { trackId: "las_vegas", vehicle: "f1-2007", lapS: 108.5, ownDriver: true },
   // The Formula Student CAT04 on a short, tight layout, as its author recommends
   { trackId: "sachsenring_short", vehicle: "cat04", lapS: 52.5, ownDriver: true },
   // The cup cars and the road cars: the Coupé Cup's Scirocco, the Liana and the Zonda
@@ -156,9 +173,10 @@ export const RACE_PAIRS: readonly RacePair[] = [
   { trackId: "speedvegas", vehicle: "zonda-c12r", lapS: 46.9, ownDriver: true },
   { trackId: "las_vegas", vehicle: "zonda-c12r", lapS: 121.0, ownDriver: true },
   { trackId: "monaco", vehicle: "zonda-c12r", lapS: 91.9, ownDriver: true },
-  // Stock Car: the Copa Montana
+  // Stock Car: the Copa Montana, and from RACE_PAIRS_FROM_MS on Daytona's oval
   { trackId: "watkins_glen_short", vehicle: "copa-montana", lapS: 88.4, ownDriver: true },
   { trackId: "barbagallo", vehicle: "copa-montana", lapS: 63.9, ownDriver: true },
+  { trackId: "daytona_oval", vehicle: "copa-montana", lapS: 61.7, ownDriver: true },
   // Touring and GT racers of the 80s and 90s
   { trackId: "okayama", vehicle: "nissan-r33-jgtc", lapS: 95.7 },
   { trackId: "riverside", vehicle: "nissan-r33-jgtc", lapS: 100.8, ownDriver: true },
@@ -238,7 +256,23 @@ export const planKeyOf = (p: Pick<RacePair, "trackId" | "vehicle">): string => `
  */
 export const RACE_PAIRS_FROM_MS = Date.UTC(2026, 11, 14);
 /** The pairs RACE_PAIRS gained on RACE_PAIRS_FROM_MS (`planKeyOf`) */
-const ADDED_FROM_2026_W51: ReadonlySet<string> = new Set<string>([]);
+const ADDED_FROM_2026_W51: ReadonlySet<string> = new Set([
+  "watkins_glen|porsche-911-rsr",
+  "road_america|porsche-911-rsr",
+  "istanbul_park|ferrari-488-gte",
+  "grobnik|ferrari-488-gte",
+  "oschersleben|aston-vantage-gte",
+  "willow_springs|aston-vantage-gte",
+  "sachsenring|nissan-gtr-gt1",
+  "barbagallo|nissan-gtr-gt1",
+  "daytona|oreca-07",
+  "spielberg|oreca-07",
+  "sebring|vanwall-680",
+  "rwanda_official|vanwall-680",
+  "jeddah|lc25",
+  "las_vegas|f1-2007",
+  "daytona_oval|copa-montana",
+]);
 /** The list the races were dealt from before RACE_PAIRS_FROM_MS, a day-long deck at a time: RACE_PAIRS, in its order, but the pairs added then */
 export const RACE_PAIRS_BEFORE_2026_W51: readonly RacePair[] = RACE_PAIRS.filter((p) => !ADDED_FROM_2026_W51.has(planKeyOf(p)));
 

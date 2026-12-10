@@ -440,6 +440,7 @@ const races: ScheduledRace[] = racesFrom(firstIndex, (WEEKS * 7 * DAY_MS) / (S *
     riverside: ['riverside', 'riverside_short'],
     watkins: ['watkins_glen', 'watkins_glen_short'],
     vir: ['vir', 'vir_north'],
+    daytona: ['daytona', 'daytona_oval'],
   };
   check(
     'list: a venue\'s layouts count as one circuit',
