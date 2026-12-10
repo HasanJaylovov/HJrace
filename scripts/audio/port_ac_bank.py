@@ -4442,7 +4442,7 @@ def auto_config_from_events(path: Path, samples: list[dict[str, Any]], limiter: 
     """An automatic config from the bank's events (see above): the engine per view from engine_int and engine_ext
     (`engineFromBank` with each view's mix made here), the other sounds from theirs. Raises ValueError when the bank
     has no engine event whose instruments loop with rpm"""
-    tables = FmodEventTables(path)
+    tables = FmodEventTables(path, FMOD_VOLUME_CAP_DB)
     events = engine_events(tables)
     if not events:
         raise ValueError("no engine events")
@@ -4451,7 +4451,7 @@ def auto_config_from_events(path: Path, samples: list[dict[str, Any]], limiter: 
     problems = []
     for view, ev in events.items():
         try:
-            mix = auto_engine_view(tables, ev)
+            mix = auto_engine_view(tables, ev, multi_loops=True, wrapped_loops=True)
         except ValueError as err:
             problems.append(f"{tables.event_paths.get(ev, view)}: {err}")
             continue
