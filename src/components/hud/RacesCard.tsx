@@ -74,8 +74,8 @@ const localTimeZone = (() => {
 /** How many races the card lists: the next one and the two after */
 const LISTED_RACES = 3;
 
-/** How often the card asks who is waiting, while the player is not in the race */
-const WAITING_POLL_MS = 15_000;
+/** How often the card asks who is waiting, while the player is not in the race and the tab is visible */
+const WAITING_POLL_MS = 30_000;
 
 /**
  * The scheduled races: the next one (or the one entered), when it starts, who is waiting for it, and the button to join;
@@ -347,7 +347,9 @@ function useRaceWaiting(active: boolean): [RaceWaiting | null, () => void] {
         if (live) setWaiting(w);
       });
     ask();
-    const id = window.setInterval(ask, WAITING_POLL_MS);
+    const id = window.setInterval(() => {
+      if (document.visibilityState !== "hidden") ask();
+    }, WAITING_POLL_MS);
     return () => {
       live = false;
       window.clearInterval(id);

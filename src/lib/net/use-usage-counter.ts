@@ -14,7 +14,7 @@ import { APPLE_APP, isStoreBuild } from "@/lib/store-mode";
 import { isStandaloneHeadset } from "@/lib/vr/headset";
 import { getOnlineConfig, watchOnlineConfig } from "./online-config";
 import { takeStretchFrames } from "@/lib/render/frame-stats";
-import { sendUsage, UsageClock, type PauseUse, type UsageExtras, type UsageMode } from "./usage";
+import { sendUsageBatch, UsageBatcher, UsageClock, type PauseUse, type UsageExtras, type UsageMode } from "./usage";
 import { coresBand, ramBand, takeUsageStretchExtras, usageChannelOf, usageFramesOf, usageRenderNow } from "./usage-render";
 import { USAGE_BUILD_RE } from "./usage-modes";
 import { challengeAt, challengeCompound, fitsChallenge } from "./weekly-challenge";
@@ -155,13 +155,14 @@ export function useUsageCounter(state: UsageState): void {
   }, []);
 
   useEffect(() => {
+    const batcher = new UsageBatcher((lines) => sendUsageBatch(lines));
     // The renderer as the session left it, and the stretch's own frames (counted afresh for each stretch, reported or
     // not), their band also with the kind of screen
     const clock = new UsageClock(
       (line) => {
         if (usageOn && stateRef.current?.enabled !== false) {
           const render = usageRenderNow();
-          sendUsage({
+          batcher.add({
             ...line,
             ...extrasRef.current,
             ...envExtrasNow(),
@@ -184,18 +185,26 @@ export function useUsageCounter(state: UsageState): void {
     const unwatch = watchOnlineConfig((online) => {
       usageOn = online.config.usage;
     });
-    // Hidden or closed ends the stretch; back on the page starts a new one
-    const onPageHide = () => clock.end();
-    document.addEventListener("visibilitychange", apply);
+    // Hidden or closed ends the stretch and flushes any buffered batch; back on the page starts a new one
+    const onPageHide = () => {
+      clock.end();
+      batcher.flush();
+    };
+    const onVisibility = () => {
+      apply();
+      if (document.visibilityState === "hidden") batcher.flush();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", onPageHide);
     window.addEventListener("pageshow", apply);
     apply();
     return () => {
       unwatch();
-      document.removeEventListener("visibilitychange", apply);
+      document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("pageshow", apply);
       clock.end();
+      batcher.flush();
       clockRef.current = null;
       if (activeClock === clock) activeClock = null;
     };
