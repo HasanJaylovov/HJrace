@@ -199,6 +199,13 @@ const WIPER_OVERRIDES: Partial<Record<CarId, WiperSpec>> = {
   // down across the driver's view to lie along the foot of the screen, as the model's own (its wiper animation, which
   // drives it): its park and far end measured on the model, written for a driver on the right
   "copa-montana": { pivots: [[0.02, 0.1]], inner: 0.15, outer: 0.58, parkDeg: 82.5, sweepDeg: -85, modelWiper: true },
+  // The model's own blade stands up the middle of the screen from its foot, its rubber over most of it, and swings
+  // 75.8° to each side (the model's wiper data) to the edges of the screen; measured on the model, written for a driver
+  // on the right
+  "aston-vantage-gte": { pivots: [[0.492, 0.026]], inner: 0.28, outer: 1.13, parkDeg: 89, sweepDeg: 75.8, modelWiper: true, centred: true },
+  // The model's own blade stands up the middle of the screen from a pivot on the cowl just below it and swings 45.5° to
+  // each side (the model's wiper data); measured on the model, written for a driver on the right
+  "oreca-07": { pivots: [[0.482, -0.096]], inner: 0.16, outer: 0.65, parkDeg: 89, sweepDeg: 45.5, modelWiper: true, centred: true },
   // The model's own blade, parked low across the passenger's side (parkLcLmdhWiper), sweeping up over the driver's view;
   // measured on the model, written for a driver on the right
   "lc-lmdh": { pivots: [[0.5, -0.04]], inner: 0.2, outer: 0.83, parkDeg: 25, sweepDeg: 125, modelWiper: true },
