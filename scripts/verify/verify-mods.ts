@@ -12,6 +12,7 @@ import {
   isModContentId,
   isSafeModPath,
   manifestFiles,
+  MOD_CAR_CLASSES,
   modContentId,
   modFileUrl,
   packageHash,
@@ -24,7 +25,8 @@ import { crc32, readZip, ZipError, isArchiveJunk } from "../../src/lib/mods/zip-
 import { packageFileProblems, packageRoot } from "../../src/lib/mods/mod-store";
 import { modTrackInfos } from "../../src/lib/mods/mod-loader";
 import { modDefinitions, registerModContent } from "../../src/lib/mods/mod-content";
-import { CARS, carById, portedSkinFor, carSkinThumbUrl, carThumbUrl, type CarId } from "../../src/lib/cars/car-registry";
+import { CAR_CLASSES, CARS, carById, portedSkinFor, carSkinThumbUrl, carThumbUrl, type CarId } from "../../src/lib/cars/car-registry";
+import { VEHICLE_CLASS_IDS } from "../../src/lib/cars/vehicle-class";
 import { CIRCUIT_VENUES, LISTED_TRACKS, registerModTracks, TRACKS, getTrackInfo } from "../../src/lib/track-registry";
 import { roomModRefOf, roomTrackStatus } from "../../src/lib/mods/room-content";
 import { modSimProfile } from "../../src/lib/mods/mod-physics";
@@ -99,6 +101,20 @@ const baseManifest = (): Record<string, unknown> => ({
   bad((m) => ((m.skins as Record<string, unknown>[])[0].car = "no-such-car"), /skins\[0\]\.car/, "a livery for a car the game hasn't got is refused");
   bad((m) => ((m.skins as Record<string, unknown>[])[0].swatch = ["red", "blue"]), /swatch/, "a swatch that isn't #rrggbb is refused");
   bad((m) => ((m.cars as Record<string, unknown>[])[0].physics = "warp-drive"), /physics/, "a car on a vehicle model the game hasn't got is refused");
+  bad((m) => ((m.cars as Record<string, unknown>[])[0].classId = "kart"), /classId/, "a class the game hasn't got is refused");
+  // The mod format's classes are the game's own: a class the registry gains, a mod car may join (the Hypercar class)
+  const registryClasses = CAR_CLASSES.map((c) => c.id as string).sort();
+  check(
+    "a mod car's classes are the car registry's and the vehicle classes', no more and no fewer",
+    [...MOD_CAR_CLASSES].sort().join() === registryClasses.join() && [...VEHICLE_CLASS_IDS].sort().join() === registryClasses.join(),
+    `${MOD_CAR_CLASSES.join(", ")} / ${registryClasses.join(", ")}`,
+  );
+  const everyClass = MOD_CAR_CLASSES.map((classId) => {
+    const m = baseManifest();
+    (m.cars as Record<string, unknown>[])[0].classId = classId;
+    return { classId, r: validateModManifest(m, known) };
+  });
+  check("a mod car may name every one of the game's classes", everyClass.every((x) => x.r.ok), everyClass.filter((x) => !x.r.ok).map((x) => x.classId).join(", "));
   bad((m) => ((m.cars as Record<string, unknown>[])[0].sound = { dir: "x" }), /limiterRpm/, "a sound bank without its limiter is refused");
   bad((m) => (m.credit = { author: "x", license: "y", url: "javascript:alert(1)" }), /credit\.url/, "a credit link that isn't https is refused");
   bad((m) => (m.credit = { author: "x", license: "y", url: "https://:443/x" }), /credit\.url/, "a link with no host is refused");
