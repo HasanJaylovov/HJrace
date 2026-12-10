@@ -108,7 +108,7 @@ RF1_TRACKS = {
                 'author': 'joaozinfilipin373',
                 'url': 'https://www.overtake.gg/downloads/daytona.81385/',
                 'short': None,
-                'license': 'Not stated',
+                'license': 'Used with permission',
                 'licenseUrl': 'https://www.overtake.gg/downloads/daytona.81385/',
             },
             # the physics surfaces from rows 1 m apart, heights curved through the 5 m samples (build_track.upsample_rows),
