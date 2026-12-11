@@ -45,7 +45,8 @@ export const Showroom: React.FC<ShowroomProps> = (props) => {
     onAlt: viewer ? () => setViewerShot((s) => (s === "viewer" ? "cinematic" : "viewer")) : openViewer,
   });
 
-  // Keys turn and zoom the viewer (the arrows move nothing else there: it has one button)
+  // Keys turn and zoom the viewer. The arrows move no focus there: this takes them first (capture) and marks them
+  // handled, which useFocusNav leaves alone, so the viewer's buttons are reached with Tab or the pad
   useEffect(() => {
     if (!viewer) return;
     const onKey = (e: KeyboardEvent) => {
