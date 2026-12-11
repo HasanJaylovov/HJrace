@@ -11,6 +11,8 @@ import type { HomeLivery } from "./home-data";
 export interface CarLiveryPickerProps {
   carTitle: string;
   liveries: readonly HomeLivery[];
+  /** Total livery count known before the lazy liveries chunk finishes loading */
+  totalCount?: number;
   /** Currently active livery / skin id (or `"custom"` for saved F1 custom paint) */
   value: string;
   /** CSS swatch background when `value === "custom"` */
@@ -76,6 +78,7 @@ const LiveryRowThumb: React.FC<{ src: string | null; fallbackSrc?: string | null
 export const CarLiveryPicker: React.FC<CarLiveryPickerProps> = ({
   carTitle,
   liveries,
+  totalCount,
   value,
   customSwatch,
   fallbackThumb,
@@ -90,6 +93,7 @@ export const CarLiveryPicker: React.FC<CarLiveryPickerProps> = ({
   const listRef = useRef<HTMLDivElement>(null);
   const listId = useId();
 
+  const count = totalCount ?? liveries.length;
   const isCustom = value === "custom";
   const foundIndex = liveries.findIndex((l) => l.id === value);
   const currentIndex = foundIndex >= 0 ? foundIndex : 0;
@@ -113,7 +117,7 @@ export const CarLiveryPicker: React.FC<CarLiveryPickerProps> = ({
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const width = Math.min(Math.max(anchor.width, 280), 348, vw - 2 * MARGIN);
-    const needed = Math.min(MAX_POPOVER_H, liveries.length * EST_ROW_H + EST_CHROME_H) * zoom;
+    const needed = Math.min(MAX_POPOVER_H, count * EST_ROW_H + EST_CHROME_H) * zoom;
     const below = vh - r.bottom - MARGIN;
     const above = r.top - MARGIN;
     const up = below < needed && above > below;
@@ -126,7 +130,7 @@ export const CarLiveryPicker: React.FC<CarLiveryPickerProps> = ({
       up,
       zoomed: zoom !== 1,
     });
-  }, [liveries.length]);
+  }, [count]);
 
   useLayoutEffect(() => {
     if (open) measure();
@@ -169,15 +173,16 @@ export const CarLiveryPicker: React.FC<CarLiveryPickerProps> = ({
   }, [open, chosen, close, measure]);
 
   // The open list owns arrow/D-pad focus while visible; B / Esc returns focus to the trigger
-  useFocusNav(listRef, { enabled: open && place !== null, onBack: () => close() });
+  useFocusNav(listRef, { enabled: open && place !== null && liveries.length > 0, onBack: () => close() });
 
   const choose = (id: string) => {
     onSelect(id);
     close();
   };
 
-  const activeName = isCustom ? tx("custom") : current.name;
-  const activeSwatch = isCustom && customSwatch ? customSwatch : current.swatch;
+  const hasCurrent = isCustom || Boolean(current);
+  const activeName = isCustom ? tx("custom") : (current?.name ?? "");
+  const activeSwatch = isCustom && customSwatch ? customSwatch : current?.swatch;
 
   return (
     <>
@@ -188,11 +193,11 @@ export const CarLiveryPicker: React.FC<CarLiveryPickerProps> = ({
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-label={
-          chosen
+          chosen && hasCurrent
             ? isCustom
-              ? tx("chosenCustom", { car: carTitle, count: liveries.length })
-              : tx("chosen", { car: carTitle, livery: current.name, index: String(currentIndex + 1), count: String(liveries.length) })
-            : tx("closed", { car: carTitle, count: liveries.length })
+              ? tx("chosenCustom", { car: carTitle, count })
+              : tx("chosen", { car: carTitle, livery: current.name, index: String(currentIndex + 1), count: String(count) })
+            : tx("closed", { car: carTitle, count })
         }
         // Spatial arrows/D-pad skip unselected cars' pills so browsing stays one press per card; Tab, click and tap always work
         data-nav-skip={chosen ? undefined : ""}
@@ -214,7 +219,7 @@ export const CarLiveryPicker: React.FC<CarLiveryPickerProps> = ({
           CURSOR_PILL,
         )}
       >
-        {chosen ? (
+        {chosen && hasCurrent ? (
           <>
             <span
               aria-hidden
@@ -224,7 +229,7 @@ export const CarLiveryPicker: React.FC<CarLiveryPickerProps> = ({
             <span className="min-w-0 truncate">{activeName}</span>
             {!isCustom ? (
               <span className="lc-mono shrink-0 text-[11px] font-semibold text-lc-slate group-focus:text-lc-void/70">
-                {currentIndex + 1}/{liveries.length}
+                {currentIndex + 1}/{count}
               </span>
             ) : null}
           </>
@@ -235,10 +240,10 @@ export const CarLiveryPicker: React.FC<CarLiveryPickerProps> = ({
               size="xs"
               className={cx(
                 "shrink-0",
-                open ? "text-lc-chalk group-focus:text-lc-void" : "text-lc-slate group-hover:text-lc-chalk group-focus:text-lc-void",
+                chosen || open ? "text-lc-chalk group-focus:text-lc-void" : "text-lc-slate group-hover:text-lc-chalk group-focus:text-lc-void",
               )}
             />
-            <span className="min-w-0 truncate">{tx("count", { count: liveries.length })}</span>
+            <span className="min-w-0 truncate">{tx("count", { count })}</span>
           </>
         )}
         <Icon
@@ -276,7 +281,7 @@ export const CarLiveryPicker: React.FC<CarLiveryPickerProps> = ({
                 className="lc-lbl flex shrink-0 items-center justify-between gap-2 border-b border-lc-line/70 px-3 py-2"
               >
                 <span className="min-w-0 truncate">{carTitle}</span>
-                <span className="shrink-0 text-lc-fog">{tx("count", { count: liveries.length })}</span>
+                <span className="shrink-0 text-lc-fog">{tx("count", { count })}</span>
               </span>
               <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain p-1.5">
                 {liveries.map((liv, idx) => {

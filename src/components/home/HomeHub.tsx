@@ -26,10 +26,11 @@ import { useStoreBuild } from "@/lib/use-store-build";
 import { APPLE_APP } from "@/lib/store-mode";
 import { FeaturedBadges } from "./FeaturedBadges";
 import { SupportButton } from "@/components/SupportButton";
-import { day, GAME_FACTS, whatsNewCommitsUrl, type HomeCar, type HomeData, type HomeLayout, type HomeQualityTexts, type HomeVenue } from "./home-data";
+import { day, GAME_FACTS, whatsNewCommitsUrl, type HomeCar, type HomeData, type HomeLayout, type HomeLivery, type HomeQualityTexts, type HomeVenue } from "./home-data";
 import { useLocalizedHome } from "./home-labels";
 import { CarQualityTag, carQualityText, CarThumb, CircuitQualityTag, OutlineThumb } from "./home-ui";
 import { groupCoverage } from "@/lib/home/coverage";
+import { useCarLiveries, useCircuitOutlines } from "@/lib/home/home-lazy-data";
 import { markWhatsNewSeen, useWhatsNewDays, whatsNewUnseen } from "@/lib/whats-new-seen";
 import { preloadVenueHero, VenueHero } from "./VenueHero";
 import { LapMap } from "./LapMap";
@@ -137,6 +138,9 @@ const NO_CAR_FILTERS: Record<CarFilterKey, string> = { class: "", physics: "", m
 /** The prompt bar's links: TEXT_LINK in slate, so they stay as quiet as the bar's own words */
 const BAR_LINK =
   "text-lc-slate underline decoration-lc-keyline decoration-1 underline-offset-4 transition-colors duration-200 ease-lc hover:text-lc-chalk hover:decoration-lc-chalk";
+const EMPTY_LIVERIES: readonly HomeLivery[] = [];
+/** Default F1 livery id: matches car.thumb, so returning players on it don't need the liveries chunk on Home */
+const DEFAULT_F1_LIVERY_ID = "librecorsa";
 
 export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
   // The Q / E caps name physical keys as printed on this keyboard
@@ -229,9 +233,21 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
   const [openLiveriesFor, setOpenLiveriesFor] = useState<string | null>(null);
   /** Last layout picked per venue, so switching away and back keeps the player's choice */
   const [venueLayoutMemory, setVenueLayoutMemory] = useState<Record<string, string>>({});
+  const lazyOutlines = useCircuitOutlines(tab === "circuits" || layoutId !== data.defaultTrackId);
+  const venues = useMemo(
+    () =>
+      lazyOutlines
+        ? data.venues.map((v) => ({
+            ...v,
+            layouts: v.layouts.map((l) => ({ ...l, outline: l.outline ?? lazyOutlines[l.id] ?? null })),
+          }))
+        : data.venues,
+    [data.venues, lazyOutlines],
+  );
+
   /** The venues the filters leave, `except` one of them (for that filter's own options and their counts) */
   const venuesWith = (except?: VenueFilterKey) =>
-    data.venues.filter((v) => VENUE_FILTERS.every((f) => f.key === except || !venueFilters[f.key] || f.of(v).includes(venueFilters[f.key])));
+    venues.filter((v) => VENUE_FILTERS.every((f) => f.key === except || !venueFilters[f.key] || f.of(v).includes(venueFilters[f.key])));
   const shownVenues = venuesWith();
   const venuesFiltered = VENUE_FILTERS.some((f) => venueFilters[f.key]);
   /** The cars the filters leave, `except` one of them (for that filter's own options and their counts) */
@@ -240,10 +256,17 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
   const shownCars = carsWith();
   const carsFiltered = CAR_FILTERS.some((f) => carFilters[f.key]);
 
-  const venue = data.venues.find((v) => v.layouts.some((l) => l.id === layoutId)) ?? data.venues[0];
+  const venue = venues.find((v) => v.layouts.some((l) => l.id === layoutId)) ?? venues[0];
   const layout = venue.layouts.find((l) => l.id === layoutId) ?? venue.layouts[0];
   const car = data.cars.find((c) => c.id === carId) ?? data.cars[0];
   const picks = { trackId: layout.id, carId: car.id };
+
+  const needLiveries =
+    tab === "cars" ||
+    (car.liveryStore === "settings" && Boolean(f1LiveryId) && f1LiveryId !== "custom" && f1LiveryId !== DEFAULT_F1_LIVERY_ID) ||
+    (car.liveryStore === "skin" && Boolean(carSkins[car.id]));
+  const lazyLiveries = useCarLiveries(needLiveries);
+  const liveriesOf = (c: HomeCar): readonly HomeLivery[] => lazyLiveries?.[c.id] ?? EMPTY_LIVERIES;
 
   // Keep per-venue layout memory seeded from restored/default picks so switching venues and back restores it
   useEffect(() => {
@@ -259,22 +282,23 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
     tx("length", { distance: distanceIn(l.lengthM / 1000, units.speed).toFixed(2), unit: DISTANCE_LABEL[units.speed], turns: l.turns });
 
   const activeLiveryIdOf = (c: HomeCar): string => {
+    const liveries = liveriesOf(c);
     if (c.liveryStore === "settings") {
       if (f1LiveryId === "custom") return "custom";
-      if (f1LiveryId && c.liveries.some((l) => l.id === f1LiveryId)) return f1LiveryId;
-      return c.liveries[0]?.id ?? "";
+      if (f1LiveryId && liveries.some((l) => l.id === f1LiveryId)) return f1LiveryId;
+      return liveries[0]?.id ?? "";
     }
     if (c.liveryStore === "skin") {
       const saved = carSkins[c.id];
-      if (saved && c.liveries.some((l) => l.id === saved)) return saved;
-      return c.liveries[0]?.id ?? "";
+      if (saved && liveries.some((l) => l.id === saved)) return saved;
+      return liveries[0]?.id ?? "";
     }
     return "";
   };
   const activeThumbOf = (c: HomeCar): string | null => {
     const lid = activeLiveryIdOf(c);
     if (!lid || lid === "custom") return c.thumb;
-    return c.liveries.find((l) => l.id === lid)?.thumb ?? c.thumb;
+    return liveriesOf(c).find((l) => l.id === lid)?.thumb ?? c.thumb;
   };
   const selectCarLivery = (c: HomeCar, liveryId: string) => {
     setCarId(c.id);
@@ -879,7 +903,8 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                 <div className={WALL}>
                   {shownCars.map((c) => {
                     const on = c === car;
-                    const multi = c.liveries.length > 1;
+                    const multi = c.liveryCount > 1;
+                    const carLiveries = liveriesOf(c);
                     const activeLiveryId = activeLiveryIdOf(c);
                     const customSwatch = customLivery
                       ? `linear-gradient(130deg, ${customLivery.primary} 0 52%, ${customLivery.accent} 52% 64%, ${customLivery.secondary} 64% 100%)`
@@ -915,7 +940,8 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                             multi ? (
                               <CarLiveryPicker
                                 carTitle={c.title}
-                                liveries={c.liveries}
+                                liveries={carLiveries}
+                                totalCount={c.liveryCount}
                                 value={activeLiveryId}
                                 customSwatch={customSwatch}
                                 fallbackThumb={c.thumb}

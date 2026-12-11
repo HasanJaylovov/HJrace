@@ -30,6 +30,7 @@
     "launcher-art": "node --disable-warning=THREE_CJS_DEPRECATED --import tsx scripts/site/build-launcher-art.ts",
     "press-kit": "node --import tsx scripts/site/build-press-kit.ts",
     "home-outlines": "node --import tsx scripts/site/build-home-outlines.ts",
+    "home-liveries": "node --disable-warning=THREE_CJS_DEPRECATED --import tsx scripts/site/build-home-liveries.ts",
     "brand": "node --import tsx scripts/site/build-brand.ts",
     "i18n:status": "node --import tsx scripts/i18n/status.ts",
     "i18n:missing": "node --import tsx scripts/i18n/missing.ts",
