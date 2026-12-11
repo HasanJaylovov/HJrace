@@ -18,7 +18,7 @@ const OTHER_APP = "another program has the wheel's force feedback";
  * - driving: the wheel takes force
  * - waiting: no force from the game yet, or the wheel was let go after it stopped
  * - opening: the helper is opening the wheel
- * - telemetryOnly: started with --telemetry-only, or not on Windows: no force feedback through the bridge
+ * - telemetryOnly: started with --telemetry-only, or on neither Windows nor macOS: no force feedback through the bridge
  * - busy: another program holds the wheel's force feedback
  * - noWheel: no force-feedback wheel (or none matching --device)
  * - refused: the wheel took no constant-force effect

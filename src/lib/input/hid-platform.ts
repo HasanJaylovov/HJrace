@@ -4,17 +4,26 @@
  * On Linux a HID device is a /dev/hidraw node that only root may open, out of the box. Chrome then refuses the open with
  * "Failed to open the device." and force feedback over WebHID cannot start (nor can the wheel's rotation be set, so a
  * Driving Force GT keeps its own range and steers far too quick). A udev rule that gives the logged-in user the wheel's
- * nodes fixes it, the way game launchers ship rules for their controllers. The force feedback bridge is no way round:
- * it needs Windows (scripts/ffb-bridge/ffb-bridge.ts).
+ * nodes fixes it, the way game launchers ship rules for their controllers. The force feedback bridge is no way round
+ * there: it drives a wheel on Windows, and on macOS a Logitech RS50 / G PRO (scripts/ffb-bridge/ffb-bridge.ts).
  */
 
-export type HidPlatform = "windows" | "linux" | "other";
+export type HidPlatform = "windows" | "mac" | "linux" | "other";
 
-/** The system a user agent string names: Windows, Linux on a desktop (not Android or ChromeOS), or anything else */
+/** The system a user agent string names: Windows, macOS, Linux on a desktop (not Android or ChromeOS), or anything else */
 export function hidPlatform(userAgent: string): HidPlatform {
   if (/\bWindows\b/.test(userAgent)) return "windows";
+  if (/\bMacintosh\b/.test(userAgent) && !/\biPhone\b|\biPad\b/.test(userAgent)) return "mac";
   if (/\bLinux\b/.test(userAgent) && !/\bAndroid\b|\bCrOS\b/.test(userAgent)) return "linux";
   return "other";
+}
+
+/**
+ * Whether `npm run ffb` can drive a wheel on this system: any DirectInput wheel on Windows (FfbHelper.cs), a Logitech
+ * RS50 or G PRO on macOS (FfbHelperMac.c). Elsewhere it relays telemetry only, so how to start it is no help.
+ */
+export function bridgeDrivesWheel(platform: HidPlatform): boolean {
+  return platform === "windows" || platform === "mac";
 }
 
 /** Chrome's words when the system refuses to open a HID device the page was granted (the DOMException's message) */
