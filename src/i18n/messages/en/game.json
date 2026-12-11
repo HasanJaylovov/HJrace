@@ -278,6 +278,8 @@
     "f1": "Formula Open-Wheel",
     "f1Detail": "Single-seaters · DRS / active aero",
     "gt3Detail": "Closed-wheel · ABS / TC",
+    "hypercar": "Hypercar",
+    "hypercarDetail": "Endurance top class · high downforce · TC",
     "proto": "Prototypes",
     "protoDetail": "Closed-wheel · high downforce · TC",
     "stock": "Stock Car",

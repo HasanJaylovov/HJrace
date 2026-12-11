@@ -191,6 +191,7 @@
   "blocks.radar": "Screen-reader name of the proximity radar (the cars close around you, seen from above).",
   "raceVision.classField": "RaceVision HUD layout: the slanted class pill over the standings when the car's class is unknown (the whole field). One short word, fits about 8 characters.",
   "raceVision.classRoad": "Class pill over the standings: a road car. One short word, fits about 8 characters.",
+  "raceVision.classHypercar": "Class pill over the standings: a Hypercar, the top class of endurance racing. A category name: keep \"Hypercar\" where the sport uses it. Fits about 8 characters.",
   "raceVision.classProto": "Class pill over the standings: a prototype sports car (Le Mans style). Short form, fits about 8 characters.",
   "raceVision.classStock": "Class pill over the standings: a stock car (silhouette race car). One short word, fits about 8 characters.",
   "raceVision.classClassic": "Class pill over the standings: a historic racing car. One short word, fits about 8 characters.",

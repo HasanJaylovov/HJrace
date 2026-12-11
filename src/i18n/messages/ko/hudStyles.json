@@ -138,6 +138,7 @@
   "raceVision": {
     "classField": "전체",
     "classRoad": "로드",
+    "classHypercar": "하이퍼카",
     "classProto": "프로토",
     "classStock": "스톡카",
     "classClassic": "클래식",

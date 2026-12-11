@@ -170,7 +170,8 @@ html:lang(ar) * {
   --color-lc-podium-silver: #cfd6e3;
   --color-lc-podium-bronze: #e09152;
 
-  /* Colour-blind palettes only (palette.css): the pairs that stay apart without red against green */
+  /* Colour-blind palettes (palette.css): the pairs that stay apart without red against green. Azure is also the
+     Hypercar class's colour (class-colors.ts) */
   --color-lc-azure: #4da6ff;
   --color-lc-tangerine: #ff8a1f;
   --color-lc-lemon: #f2e24a;

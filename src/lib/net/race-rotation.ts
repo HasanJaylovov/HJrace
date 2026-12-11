@@ -129,8 +129,8 @@ export const RACE_PAIRS: readonly RacePair[] = [
   { trackId: "willow_springs", vehicle: "aston-vantage-gte", lapS: 79.8, ownDriver: true },
   { trackId: "sachsenring", vehicle: "nissan-gtr-gt1", lapS: 91.9, ownDriver: true },
   { trackId: "barbagallo", vehicle: "nissan-gtr-gt1", lapS: 59.5, ownDriver: true },
-  // The prototypes: the LMDh, the MTR 496R, the JS P4, the R8 Hypercar, and from RACE_PAIRS_FROM_MS the Oreca 07 and
-  // the Vanwall
+  // The Hypercars (the LMDh, the R8 Hypercar and, from RACE_PAIRS_FROM_MS, the Vanwall) and the prototypes (the MTR
+  // 496R, the JS P4 and, from RACE_PAIRS_FROM_MS, the Oreca 07)
   { trackId: "istanbul_park", vehicle: "lc-lmdh", lapS: 106.2, ownDriver: true },
   { trackId: "road_america_moto", vehicle: "lc-lmdh", lapS: 120.3, ownDriver: true },
   { trackId: "daytona", vehicle: "lc-lmdh", lapS: 94.4, ownDriver: true },

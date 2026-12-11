@@ -7,7 +7,7 @@
  * Covers:
  *  1. Wire vehicle->class mapping parity with VEHICLE_MODELS and rule checks (spec LC-LMDH vs class vs any)
  *  2. Open scheduled LC-LMDH race server (cloudflare/api/race.ts): rejects F1 on connect, hello, state relay, grid
- *  3. Private/public room server (cloudflare/api/room.ts): default collisions='ghost_lap1', rejects F1 in proto/LC-LMDH room
+ *  3. Private/public room server (cloudflare/api/room.ts): default collisions='ghost_lap1', rejects F1 in a Hypercar/LC-LMDH room
  *  4. P2P host/guest sync (multiplayer-sync.ts): refuses wrong-class hello/ready/state/quali, fires onRoomCarRule
  *  5. Car-to-car collisions ON in practice, off on the opening lap of a race (ghost_lap1, protected) + Ghost toggle + safety guards
  *     (spawn protection with overlap latch, pitlane, paused/AFK, heavy lag/desync) + live physical OBB impulse test
@@ -107,24 +107,47 @@ async function main() {
     const ids = Object.keys(VEHICLE_MODELS) as VehicleModelId[];
     const parity = ids.every((id) => VEHICLE_CLASS_BY_MODEL[id] === vehicleModelSpec(id).classId);
     check('VEHICLE_CLASS_BY_MODEL matches VEHICLE_MODELS for every model', parity, `${ids.length} models`);
-    check('lc-lmdh is proto, lc26 is f1', vehicleClassOf('lc-lmdh') === 'proto' && vehicleClassOf('lc26') === 'f1');
-
-    const specLmdh: VehicleRule = { carClass: 'proto', vehicle: 'lc-lmdh' };
     check(
-      'spec LC-LMDH lobby allows only lc-lmdh (rejects F1, GT3, and even other proto mtr-496r)',
+      'lc-lmdh and audi-r8-hit are hypercar, mtr-496r, ligier-jsp4 and zonda-c12r proto, lc26 f1',
+      vehicleClassOf('lc-lmdh') === 'hypercar' &&
+        vehicleClassOf('audi-r8-hit') === 'hypercar' &&
+        vehicleClassOf('mtr-496r') === 'proto' &&
+        vehicleClassOf('ligier-jsp4') === 'proto' &&
+        vehicleClassOf('zonda-c12r') === 'proto' &&
+        vehicleClassOf('lc26') === 'f1',
+    );
+
+    const specLmdh: VehicleRule = { carClass: 'hypercar', vehicle: 'lc-lmdh' };
+    check(
+      'spec LC-LMDH lobby allows only lc-lmdh (rejects F1, GT3, the other Hypercar audi-r8-hit and proto mtr-496r)',
       isVehicleRestricted(specLmdh) &&
         isVehicleAllowed('lc-lmdh', specLmdh) &&
         !isVehicleAllowed('lc26', specLmdh) &&
         !isVehicleAllowed('f12026-car', specLmdh) &&
         !isVehicleAllowed('amg-gt3', specLmdh) &&
+        !isVehicleAllowed('audi-r8-hit', specLmdh) &&
         !isVehicleAllowed('mtr-496r', specLmdh),
+    );
+    const classHypercar: VehicleRule = { carClass: 'hypercar' };
+    check(
+      'hypercar class lobby allows lc-lmdh and audi-r8-hit, rejects the prototypes, F1 and GT3',
+      isVehicleRestricted(classHypercar) &&
+        isVehicleAllowed('lc-lmdh', classHypercar) &&
+        isVehicleAllowed('audi-r8-hit', classHypercar) &&
+        !isVehicleAllowed('mtr-496r', classHypercar) &&
+        !isVehicleAllowed('ligier-jsp4', classHypercar) &&
+        !isVehicleAllowed('lc26', classHypercar) &&
+        !isVehicleAllowed('amg-gt3', classHypercar),
     );
     const classProto: VehicleRule = { carClass: 'proto' };
     check(
-      'proto class lobby allows lc-lmdh and mtr-496r, rejects F1 and GT3',
+      'proto class lobby allows mtr-496r, ligier-jsp4 and zonda-c12r, rejects the Hypercars, F1 and GT3',
       isVehicleRestricted(classProto) &&
-        isVehicleAllowed('lc-lmdh', classProto) &&
         isVehicleAllowed('mtr-496r', classProto) &&
+        isVehicleAllowed('ligier-jsp4', classProto) &&
+        isVehicleAllowed('zonda-c12r', classProto) &&
+        !isVehicleAllowed('lc-lmdh', classProto) &&
+        !isVehicleAllowed('audi-r8-hit', classProto) &&
         !isVehicleAllowed('lc26', classProto) &&
         !isVehicleAllowed('amg-gt3', classProto),
     );
@@ -175,8 +198,8 @@ async function main() {
     );
     const lastLobby = [...lmdhWs.sent].reverse().map((m) => sanitizeControl(m.ctl)).find((c) => c?.type === 'lobby')?.lobby as LobbyState | undefined;
     check(
-      'open LC-LMDH lobby advertises carClass=proto and vehicle=lc-lmdh',
-      lastLobby?.settings.carClass === 'proto' && lastLobby?.settings.vehicle === 'lc-lmdh',
+      'open LC-LMDH lobby advertises carClass=hypercar and vehicle=lc-lmdh',
+      lastLobby?.settings.carClass === 'hypercar' && lastLobby?.settings.vehicle === 'lc-lmdh',
       JSON.stringify(lastLobby?.settings),
     );
     check(
@@ -222,7 +245,7 @@ async function main() {
     const start = [...lmdhWs.sent].reverse().map((m) => sanitizeControl(m.ctl)).find((c) => c?.type === 'start')?.start as RaceStartInfo | undefined;
     check(
       'starting grid includes only LC-LMDH entrants (the one that switched among them) and excludes mismatched F1 entrant',
-      !!start && start.vehicle === 'lc-lmdh' && start.carClass === 'proto' && start.grid.includes('peer_lmdh') && start.grid.includes('peer_lmdh2') && start.grid.includes('peer_switch') && !start.grid.includes('peer_f1'),
+      !!start && start.vehicle === 'lc-lmdh' && start.carClass === 'hypercar' && start.grid.includes('peer_lmdh') && start.grid.includes('peer_lmdh2') && start.grid.includes('peer_switch') && !start.grid.includes('peer_f1'),
       JSON.stringify(start?.grid),
     );
 
@@ -255,20 +278,20 @@ async function main() {
     check('RoomServer defaults collisions to "ghost_lap1" (the host may change it)', initial.settings.collisions === 'ghost_lap1', initial.settings.collisions);
 
     await room.webSocketMessage(host, JSON.stringify({ t: 'join', peerId: 'peer_h', vehicle: 'lc-lmdh' }));
-    await room.webSocketMessage(host, JSON.stringify({ t: 'settings', settings: { carClass: 'proto', qualifyingMinutes: 3 } }));
+    await room.webSocketMessage(host, JSON.stringify({ t: 'settings', settings: { carClass: 'hypercar', qualifyingMinutes: 3 } }));
 
     await room.connect('guest', token('1'), guestF1);
     await room.connect('guest', token('2'), guestProto);
     check(
       'RoomServer welcome carries room settings so guests know carClass immediately',
-      (guestF1.sent[0]?.settings as { carClass?: string } | undefined)?.carClass === 'proto',
+      (guestF1.sent[0]?.settings as { carClass?: string } | undefined)?.carClass === 'hypercar',
     );
 
     await room.webSocketMessage(guestF1, JSON.stringify({ t: 'join', peerId: 'peer_f1', vehicle: 'lc26' }));
     await room.webSocketMessage(guestProto, JSON.stringify({ t: 'join', peerId: 'peer_proto', vehicle: 'lc-lmdh' }));
     const afterJoin = await room.getRoomState();
     check(
-      'RoomServer rejects F1 join in proto room and excludes from participants',
+      'RoomServer rejects F1 join in hypercar room and excludes from participants',
       guestF1.last()?.t === 'error' &&
         guestF1.last()?.code === 'car_class_mismatch' &&
         !afterJoin.participants.includes('peer_f1') &&
@@ -330,7 +353,7 @@ async function main() {
     check('MultiplayerSyncManager defaults collisions to "ghost_lap1"', host.lobby?.settings.collisions === 'ghost_lap1', host.lobby?.settings.collisions);
 
     host.setIdentity({ name: 'Host', code: 'HST', color: '#ffffff' }, 'lc-lmdh', 'le_mans_82');
-    host.setLobbySettings({ trackId: 'le_mans_82', carClass: 'proto', vehicle: 'lc-lmdh' });
+    host.setLobbySettings({ trackId: 'le_mans_82', carClass: 'hypercar', vehicle: 'lc-lmdh' });
 
     const hi = host as unknown as {
       rtcPeers: Map<string, { remoteId: string; pc: { close(): void; onconnectionstatechange: null }; dc: FakeChan; ctl: FakeChan }>;
@@ -420,7 +443,7 @@ async function main() {
           lobby: {
             ...VERSIONS,
             hostId: 'peer_host',
-            settings: { trackId: 'le_mans_82', laps: 3, collisions: 'on', carClass: 'proto', vehicle: 'lc-lmdh' },
+            settings: { trackId: 'le_mans_82', laps: 3, collisions: 'on', carClass: 'hypercar', vehicle: 'lc-lmdh' },
             players: [{ peerId: 'peer_host', name: 'Host', code: 'HST', color: '#ffffff', vehicle: 'lc-lmdh', ready: true, isHost: true }],
             race: null,
           },
@@ -430,7 +453,7 @@ async function main() {
     });
     toHost.ctl.onmessage?.({
       data: JSON.stringify({
-        ctl: { type: 'refuse', reason: 'car_class', carClass: 'proto', vehicle: 'lc-lmdh' },
+        ctl: { type: 'refuse', reason: 'car_class', carClass: 'hypercar', vehicle: 'lc-lmdh' },
         from: 'peer_host',
         to: guest.localPeerId,
       }),
@@ -510,7 +533,7 @@ async function main() {
       holdMs: 500,
       laps: 3,
       collisions: 'protected',
-      carClass: 'proto',
+      carClass: 'hypercar',
       vehicle: 'lc-lmdh',
       trackId: 'le_mans_82',
       grid: ['me', 'other'],

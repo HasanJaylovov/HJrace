@@ -42,8 +42,10 @@
  * 5: relays send bundles (several cars' packets in one message, below), and a big room's cars go through its server
  * 6: a private room's spectators and race directors, drive-throughs, stop-gos and race flags (wire.ts `raceFlag`),
  *    and a player's car back in a race after a reload (`rejoin`)
+ * 7: the Hypercar class (`hypercar`: the LC-LMDH, the R8 Hypercar and the Vanwall 680) leaves the prototypes (`proto`),
+ *    so a room's or a race's class rule means other cars than an older game reads it to
  */
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 const FLAG_HAZARD = 1;
 const FLAG_RACE = 2;

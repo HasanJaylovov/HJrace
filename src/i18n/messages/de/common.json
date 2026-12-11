@@ -109,6 +109,7 @@
   "carClass": {
     "openWheel": "Formel",
     "gt3": "GT",
+    "hypercar": "Hypercar",
     "proto": "Proto",
     "stock": "Stock Car",
     "classic": "Klassiker",

@@ -133,6 +133,8 @@
   "carClass.f1": "Car class name: formula cars (single-seaters with open wheels).",
   "carClass.f1Detail": "Under the class name. DRS and active aero are moving wing systems; keep DRS as is.",
   "carClass.gt3Detail": "Under the GT3 class name. ABS = anti-lock brakes, TC = traction control; keep the abbreviations.",
+  "carClass.hypercar": "Car class name: Hypercar, the top class of endurance racing (LMDh and LMH prototypes); the other prototypes are a class of their own. A category name: keep \"Hypercar\" where the sport uses it, or write it in the local script.",
+  "carClass.hypercarDetail": "Under the Hypercar class name: the top class of endurance racing, with high downforce and traction control. TC = traction control; keep it as is.",
   "carClass.proto": "Car class name: sports prototypes (closed-cockpit endurance race cars).",
   "carClass.protoDetail": "Under the class name. TC = traction control.",
   "carClass.stock": "Car class name: stock car racing (Brazilian-style silhouette race cars on a tube frame with a V8). Keep \"Stock Car\" where the sport is known by that name.",
