@@ -1084,6 +1084,15 @@ AC_TRACKS = {
     },
     'riverside': {
         'folder': 'riverside',
+        # Some of its physics walls are faces 20-80 m tall that lean in over the road, which the converter used to measure
+        # by their top edge (raycast_leaning_walls): Turn 9's outside barrier stood 5.1 m inside the drawn wall, over
+        # the banked asphalt. --physics-only --shipped-samples measures the run-off and walls again in these stretches
+        # (m along the lap): Turn 9, the outside of Turn 6 (0.9 m), the right side from Turn 6 to Turn 7A (0.65 m) and the
+        # left side at 2750-2920 m (1.45 m)
+        'remeasureEdgesAt': [(1381, 1451), (1586, 2051), (2750, 2918), (4480, 4975)],
+        # Turn 9's banking is the mod's road out to the wall (01ROAD, valid track in the mod): past the lap's edge it is
+        # driven as track, the race's line kept on the lap's own width
+        'validRunoff': [{'from': 4480, 'to': 4975, 'side': 'left'}],
         # It drives on hidden kerb meshes and draws its kerbs apart (relief p90 6.6 cm): kept as modelled, not the generic hump
         'modelledKerbs': True,
         # The run into Turn 7A crests at R ~280 m (s ~2010): the default R 400 m limit cut the road 0.34 m under the mod's,
@@ -1126,6 +1135,10 @@ AC_TRACKS = {
     },
     'riverside_short': {
         'folder': 'riverside',
+        # As the long course's: the walls measured again at Turn 9, the outside of Turn 6 and the right side from there to
+        # Turn 7A (remeasureEdgesAt), and Turn 9's banking driven as track (validRunoff)
+        'remeasureEdgesAt': [(1382, 1452), (1577, 2052), (3281, 3777)],
+        'validRunoff': [{'from': 3281, 'to': 3777, 'side': 'left'}],
         # It drives on hidden kerb meshes and draws its kerbs apart (relief p90 6.6 cm): kept as modelled, not the generic hump
         'modelledKerbs': True,
         # The run into Turn 7A crests at R ~280 m (s ~2010): the default R 400 m limit cut the road 0.34 m under the mod's,
@@ -1162,6 +1175,10 @@ AC_TRACKS = {
     },
     'riverside_nascar': {
         'folder': 'riverside',
+        # As the long course's: the walls measured again at Turn 9, the outside of Turn 6 and the left side after it, 1.4 m
+        # in (remeasureEdgesAt), and Turn 9's banking driven as track (validRunoff)
+        'remeasureEdgesAt': [(1381, 1451), (1511, 1838), (3400, 3895)],
+        'validRunoff': [{'from': 3400, 'to': 3895, 'side': 'left'}],
         # It drives on hidden kerb meshes and draws its kerbs apart (relief p90 6.6 cm): kept as modelled, not the generic hump
         'modelledKerbs': True,
         'layout_dir': 'nascar',
