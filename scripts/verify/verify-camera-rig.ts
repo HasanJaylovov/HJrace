@@ -10,6 +10,9 @@ import { type BuiltTrackData, getActiveTrackData, inDeadZone, type RawTrackJson,
 import { F1Physics2026 } from '../../src/lib/f1-physics-2026';
 import { CameraRig, type CameraRigFrame, type CameraRigMenu, TracksideBroadcastDirector } from '../../src/lib/render/camera-rig';
 import { ALL_CAMERA_MODES, CAMERA_MODES } from '../../src/lib/render/camera-modes';
+import { cockpitForwardM, OnboardViews } from '../../src/lib/render/onboard-views';
+import { CARS } from '../../src/lib/cars/car-registry';
+import type { Lc26ModelInstance } from '../../src/lib/lc26-car-model';
 import type { CameraMode } from '../../src/types/f1';
 
 let passed = 0;
@@ -457,6 +460,36 @@ check('free camera spawns framing the car, flies with input, clamps to ground, a
   rig.freeCamera.reset();
   rig.update(frame('free'));
   assert.ok(camera.position.distanceTo(spawned) < 1e-4, 'reset respawns near target car');
+});
+
+check('the cockpit view sits ahead of the eye, closer to the wheel: the Copa Montana 10 cm, none in a headset', () => {
+  const at = (x: number, y: number, z: number, pitchDeg = -4) => ({ pos: new THREE.Vector3(x, y, z), pitchRad: pitchDeg * THREE.MathUtils.DEG2RAD, fovDeg: 58 });
+  const anchors: Lc26ModelInstance['cameraAnchors'] = {
+    cockpit: at(0.3, 1, -0.47),
+    shoulder: at(0.1, 1.2, -0.7),
+    tcam: at(0, 1.2, -0.2),
+    dash: at(0, 0.9, 0.3),
+    bumper: at(0, 0.4, 2),
+    nearChase: at(0, 2, -5),
+    farChase: at(0, 3, -8),
+  };
+  const views = new OnboardViews();
+  const cockpit = views.resolve(anchors, 'cockpit', 'copa-montana', undefined)!;
+  assert.ok(Math.abs(cockpit.pos.z - (-0.47 + 0.1)) < 1e-9 && cockpit.pos.x === 0.3 && cockpit.pos.y === 1, `Copa cockpit at ${cockpit.pos.toArray()}`);
+  assert.ok(cockpit.pitchRad === anchors.cockpit.pitchRad && cockpit.fovDeg === 58, 'its pitch and field of view as the car has them');
+  assert.ok(anchors.cockpit.pos.z === -0.47, "the model's eye is left where it is");
+  assert.ok(views.resolve(anchors, 'cockpit', 'copa-montana', undefined, true) === anchors.cockpit, 'in a headset: the eye itself');
+  assert.ok(views.resolve(anchors, 'cockpit', 'ka100', undefined) === anchors.cockpit, "the kart's eye, inside its driver's helmet, stays");
+  const dash = views.resolve(anchors, 'dash', 'copa-montana', undefined)!;
+  assert.ok(Math.abs(dash.pos.z - (-0.47 + 0.76)) < 1e-9, `the dash view is still placed from the eye (${dash.pos.z.toFixed(3)})`);
+  // The player's seat moves it on from there
+  const nudged = views.resolve(anchors, 'cockpit', 'copa-montana', { 'copa-montana': { cockpit: { fwd: -0.1, up: 0, right: 0, tiltDeg: 0, fovDeg: 0 } } })!;
+  assert.ok(Math.abs(nudged.pos.z - -0.47) < 1e-9, `nudged 10 cm back: at the eye (${nudged.pos.z.toFixed(3)})`);
+  // Every car's move is forward and at most 10 cm
+  for (const car of CARS) {
+    const m = cockpitForwardM(car.id);
+    assert.ok(m >= 0 && m <= 0.1, `${car.id}: ${m} m`);
+  }
 });
 
 console.log(`\n${passed} camera rig checks passed`);

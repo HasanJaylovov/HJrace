@@ -1114,8 +1114,8 @@ export class CarAudioEngine {
     }
 
     if (this.windFilter && this.windGain) {
-      // aero.a = min(u2 * 0.0001 + 0.1, 1.0) * 0.6; silent when the bank plays its own wind
-      const aeroGain = lc26?.hasWind ? 0 : THREE.MathUtils.clamp(u2 * 0.000012, 0, 0.075);
+      // aero.a = min(u2 * 0.0001 + 0.1, 1.0) * 0.6; silent when the bank plays its own wind, or the car has none
+      const aeroGain = lc26?.hasWind || lc26?.silencesWind ? 0 : THREE.MathUtils.clamp(u2 * 0.000012, 0, 0.075);
       const aeroCutoff = 260 + speedMs * 14;
       this.windFilter.frequency.setTargetAtTime(aeroCutoff, now, 0.04);
       this.windGain.gain.setTargetAtTime(aeroGain, now, 0.04);

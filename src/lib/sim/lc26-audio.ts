@@ -243,7 +243,8 @@ export interface Lc26AudioManifest {
   backfire?: BackfireSpec;
   /**
    * The source's events this bank leaves silent (its limiter, a turbo the car has not got), and a view's gear change its
-   * gear event plays nothing for (`gear_down_ext`): nothing plays for them
+   * gear event plays nothing for (`gear_down_ext`): nothing plays for them. `wind`: the car has no wind at all, the bank's
+   * nor CarAudio's procedural one (`silencesWind`)
    */
   silentEvents?: string[];
   /** Per view, the one-shots on its engine event's rpm sheet (see `RpmShotEntry`), played on the view's bus */
@@ -1287,6 +1288,11 @@ export class Lc26SoundBank {
   /** The bank brings its own wind (CarAudio then mutes its procedural wind) */
   public get hasWind(): boolean {
     return !!this.windVoice?.buffer;
+  }
+
+  /** The car has no wind at all (`silentEvents` lists it): CarAudio mutes its procedural wind as well */
+  public get silencesWind(): boolean {
+    return !!this.manifest?.silentEvents?.includes('wind');
   }
 
   /** The bank brings its own tyre rolling noise (CarAudio then eases its road roar) */

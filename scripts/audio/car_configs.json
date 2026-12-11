@@ -1350,13 +1350,13 @@
       "gear": { "int": "gear_int", "ext": "gear_ext" },
       "backfire": { "int": "backfire_int", "ext": "backfire_ext" },
       "skid": { "int": "skid_int", "ext": "skid_ext" },
-      "wind": { "event": "wind", "param": "speed", "fixed": { "air_pressure": 1.0 } },
+      "muted": ["wind"],
       "tyreRolling": { "event": "wheel", "param": "speed", "fixed": { "inflation": 1.0, "suspension_damage": 0.0, "brake": 0.0 } },
       "bodywork": { "event": "bodywork", "param": "susp_travel_speed" },
       "deriveLimiter": true,
       "trackEffects": true,
-      "spatialDb": { "gear_int": -5.99, "gear_ext": -3.01, "backfire_int": -0.51, "backfire_ext": -1.25, "skid_int": -2.68, "skid_ext": -4.19, "wind": -1.18, "wheel": -6.5, "bodywork": -1.75 },
-      "outsideDb": { "wind": 0.15, "wheel": -4.93, "bodywork": -4.59 }
+      "spatialDb": { "gear_int": -5.99, "gear_ext": -3.01, "backfire_int": -0.51, "backfire_ext": -1.25, "skid_int": -2.68, "skid_ext": -4.19, "wheel": -6.5, "bodywork": -1.75 },
+      "outsideDb": { "wheel": -4.93, "bodywork": -4.59 }
     },
     "manifestExtras": {
       "shift": { "style": "sequential", "cutS": 0.06, "throttleCut": true, "blip": { "level": 0.3, "riseS": 0.01, "holdS": 0.09, "endS": 0.16 } }

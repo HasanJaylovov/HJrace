@@ -9675,7 +9675,7 @@ export class DriveSession {
           car: camCar,
           carPos: camCarPos,
           carVelocity: camCarVel,
-          anchor: onboardViews.resolve(camAnchors, mode, camCarId, camNudges),
+          anchor: onboardViews.resolve(camAnchors, mode, camCarId, camNudges, inVr),
           chassis: camChassis,
           onboardFovShift,
           headMovement: settingsNow.hud.headMovement,
