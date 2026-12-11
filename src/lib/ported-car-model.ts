@@ -904,9 +904,11 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
         : parsedExtFx;
       // A wiper the windscreen pass sweeps has no second owner turning it
       const extFxHere = options.ownWiper ? withoutProceduralWipers(extFxDiscs) : extFxDiscs;
+      const eye = extras.cameras?.cockpit?.pos;
       extFxCtrl = new CarExtFxController(root, bodyGroup, model.animations, extFxHere, {
         opponent: !!options.opponent,
         bodyOffset,
+        cabinEye: eye ? new THREE.Vector3(eye[0], eye[1], eye[2]) : undefined,
       });
       extFxCtrl.setCompound(compound);
       bodyGroup.userData.extFx = parsedExtFx;

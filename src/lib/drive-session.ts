@@ -45,6 +45,7 @@ import {
 } from "@/lib/render/car-headlights";
 import { heldShadows } from "@/lib/render/shadow-hold";
 import { darkOffscreen, forgetOffscreen } from "@/lib/render/offscreen-lights";
+import { setCabinBacklight } from "@/lib/render/cabin-backlight";
 import { carTyreCompounds, createVehicleSim, switchedCarCompound, vehicleModelSpec } from "@/lib/cars/vehicle-models";
 import type { CarSoundSource } from "@/lib/sim/CarAudio";
 import { nominalGearRpm, OpponentAudio } from "@/lib/sim/opponent-audio";
@@ -9719,7 +9720,7 @@ export class DriveSession {
           car: camCar,
           carPos: camCarPos,
           carVelocity: camCarVel,
-          anchor: onboardViews.resolve(camAnchors, mode, camCarId, camNudges),
+          anchor: onboardViews.resolve(camAnchors, mode, camCarId, camNudges, inVr),
           chassis: camChassis,
           onboardFovShift,
           headMovement: settingsNow.hud.headMovement,
@@ -10111,6 +10112,8 @@ export class DriveSession {
         }
         // In the garage (the title screen, its showroom, the first-run setup) the car stands with its lamps lit, no beam
         const garageLensesLit = (appPhase === "title" || appPhase === "wizard") && !renderer.xr.isPresenting;
+        // The cockpit's screens, dials and switch lamps dim at night (cabin-backlight.ts)
+        setCabinBacklight(skyConditions.elevationDeg);
         const playerExtFx = carRig.getExtFx?.() ?? null;
         if (playerExtFx) {
           if (extFxHeadlightsFor !== playerExtFx) {

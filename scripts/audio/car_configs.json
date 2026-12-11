@@ -189,6 +189,8 @@
     "idleRpm": 2100,
     "sourceDescription": "MTRacing 496R v0.9 for Assetto Corsa by munyuturbo - content/cars/mt_mtr_496r/sfx/mt_mtr_496r.bank",
     "intBank": "librecorsa-src/mt_mtr_496r/mt_mtr_496r/sfx/mt_mtr_496r.bank",
+    "rawPcm16": true,
+    "eq3Parallel": true,
     "engineFromBank": {
       "int": { "event": "engine_int", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 1.5 } },
       "ext": { "event": "engine_ext", "auto": true, "fixed": { "Event Cone Angle": 0, "Distance": 3.25 }, "trackDb": { "5b24254c": 0.7 } },
@@ -200,7 +202,7 @@
       "rpmShotDelayS": 0.168
     },
     "eventsFromBank": {
-      "transmission": { "event": "transmission", "speedParam": "drivetrain_speed", "auto": true, "liveEq": true },
+      "transmission": { "event": "transmission", "speedParam": "drivetrain_speed", "auto": true, "liveEq": true, "maxLoopS": 60 },
       "gear": { "int": "gear_int", "ext": "gear_ext" },
       "backfire": { "int": "backfire_int", "ext": "backfire_ext" },
       "skid": { "int": "skid_int", "ext": "skid_ext" },
@@ -210,8 +212,8 @@
       "bodywork": { "event": "bodywork", "param": "susp_travel_speed" },
       "silent": { "limiter": { "decay": 0.0, "Event Cone Angle": 0.0 } },
       "trackEffects": true,
-      "spatialDb": { "transmission": -5.56, "gear_int": -1.71, "gear_ext": -1.26, "backfire_int": 6.26, "backfire_ext": -0.91, "skid_int": -1.24, "skid_ext": -3.83, "tractioncontrol_int": 0.59, "tractioncontrol_ext": -1.16, "wind": 0.26, "wheel": -5.06, "bodywork": 1.13 },
-      "outsideDb": { "transmission": -1.62, "wind": -0.96, "wheel": -6.05, "bodywork": -1.74 }
+      "spatialDb": { "transmission": -6.7, "gear_int": -4.37, "gear_ext": -2.75, "backfire_int": 2.91, "backfire_ext": -0.97, "skid_int": -2.48, "skid_ext": -3.89, "tractioncontrol_int": -0.64, "tractioncontrol_ext": -1.22, "wind": -0.97, "wheel": -6.29, "bodywork": 0.16 },
+      "outsideDb": { "transmission": -0.42, "wind": 0.21, "wheel": -4.88, "bodywork": -0.57 }
     },
     "soundsIni": {
       "skidMixVolume": 0.6,
@@ -1350,13 +1352,13 @@
       "gear": { "int": "gear_int", "ext": "gear_ext" },
       "backfire": { "int": "backfire_int", "ext": "backfire_ext" },
       "skid": { "int": "skid_int", "ext": "skid_ext" },
-      "wind": { "event": "wind", "param": "speed", "fixed": { "air_pressure": 1.0 } },
+      "muted": ["wind"],
       "tyreRolling": { "event": "wheel", "param": "speed", "fixed": { "inflation": 1.0, "suspension_damage": 0.0, "brake": 0.0 } },
       "bodywork": { "event": "bodywork", "param": "susp_travel_speed" },
       "deriveLimiter": true,
       "trackEffects": true,
-      "spatialDb": { "gear_int": -5.99, "gear_ext": -3.01, "backfire_int": -0.51, "backfire_ext": -1.25, "skid_int": -2.68, "skid_ext": -4.19, "wind": -1.18, "wheel": -6.5, "bodywork": -1.75 },
-      "outsideDb": { "wind": 0.15, "wheel": -4.93, "bodywork": -4.59 }
+      "spatialDb": { "gear_int": -5.99, "gear_ext": -3.01, "backfire_int": -0.51, "backfire_ext": -1.25, "skid_int": -2.68, "skid_ext": -4.19, "wheel": -6.5, "bodywork": -1.75 },
+      "outsideDb": { "wheel": -4.93, "bodywork": -4.59 }
     },
     "manifestExtras": {
       "shift": { "style": "sequential", "cutS": 0.06, "throttleCut": true, "blip": { "level": 0.3, "riseS": 0.01, "holdS": 0.09, "endS": 0.16 } }

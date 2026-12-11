@@ -739,12 +739,14 @@ def _fmod_playlist(d: bytes) -> list[bytes]:
 
 
 class FmodEventTables:
-    """The tables an engine event is built from: events, parameters, tracks, instruments, automation, curves, maps"""
+    """The tables an engine event is built from: events, parameters, tracks, instruments, automation, curves, maps.
+    `eq3_parallel`: its 12 and 48 dB three-band EQs as the runtime's parallel bands (a car's `eq3Parallel`, `_effect_resp`)"""
 
-    def __init__(self, bank_path: str | Path, volume_cap_db: float | None = None) -> None:
+    def __init__(self, bank_path: str | Path, volume_cap_db: float | None = None, eq3_parallel: bool = False) -> None:
         """`volume_cap_db`: the most an object's summed volume automation reaches (FMOD_VOLUME_CAP_DB with a config's
         `volumeCap`); None leaves the sum as it is"""
         self.volume_cap_db = volume_cap_db
+        self.eq3_parallel = eq3_parallel
         self.raw = Path(bank_path).read_bytes()
         self.event_paths: dict[bytes, str] = {}
         # Where each FSB5 container's recordings start in load_fsbs_from_bank's list (a WAV chunk names its container
@@ -1267,6 +1269,28 @@ def make_seamless_loop(raw_x: np.ndarray, loop_s: float = LOOP_S, xfade_s: float
     return z
 
 
+def max_loop_s_of(section: dict[str, Any], whole: bool, where: str) -> float:
+    """A section's `maxLoopS` (0: none): the longest a recording it loops whole is kept (whole_loop). It qualifies
+    `wholeLoops`, so a section that sets it on a car without whole loops is refused"""
+    max_loop_s = float(section.get("maxLoopS", 0.0))
+    if max_loop_s < 0.0 or (max_loop_s > 0.0 and not whole):
+        raise ValueError(f"{where}.maxLoopS: a positive length, for a car whose engine has `wholeLoops`")
+    return max_loop_s
+
+
+def whole_loop(x: np.ndarray, max_loop_s: float = 0.0) -> np.ndarray:
+    """
+    A recording looped whole (`wholeLoops`), as the bank loops it: no window, no crossfade. With `maxLoopS`, one longer
+    than that is looped seamlessly at that length instead (its steadiest window, the XFADE_S phase-aligned crossfade),
+    for a long recording whose every second sounds alike. One option, set on the section whose loops it caps:
+    `engineFromBank` for the engine's (the Porsche 911 RSR's, 10 s), a `transmission` for its own (the MTRacing 496R's
+    172 s on-load whine, 60 s, its engine's whole recordings, one of them 60.1 s, left whole)
+    """
+    if max_loop_s > 0.0 and len(x) > max_loop_s * RATE:
+        return make_seamless_loop(ensure_2d(x), max_loop_s, XFADE_S, RATE)
+    return ensure_2d(x).copy()
+
+
 def scale_under_peak(x: np.ndarray, target_rms: float, peak_ceiling: float = 0.92) -> np.ndarray:
     """Scaled to target_rms, or lower where that would put its peaks over peak_ceiling: nothing saturated"""
     cur, pk = rms(x), float(np.max(np.abs(x))) if len(x) else 0.0
@@ -1473,10 +1497,13 @@ def derive_transmission_from_engine(mid_on_x: np.ndarray, is_on: bool = True) ->
 class LazyBank:
     """On-demand decoder for an FMOD .bank file's FSB5 subsounds across all embedded FSB5 containers."""
 
-    def __init__(self, bank_path: str | Path, ffmpeg: str | None = FFMPEG_DEFAULT, raw_pcm16: bool = False) -> None:
+    def __init__(self, bank_path: str | Path, ffmpeg: str | None = FFMPEG_DEFAULT, raw_pcm16: bool = False,
+                 eq3_parallel: bool = False) -> None:
         self.bank_path = Path(bank_path)
         self.ffmpeg = ffmpeg
         self.raw_pcm16 = raw_pcm16
+        # Its event tables' three-band EQs as the runtime's parallel bands (FmodEventTables)
+        self.eq3_parallel = eq3_parallel
         self.items, _ = load_fsbs_from_bank(self.bank_path)
         self._cache: dict[int, np.ndarray] = {}
 
@@ -1597,7 +1624,8 @@ def chain_effects(tables: FmodEventTables, chain: list[dict[str, Any]], values: 
                     if 0 <= k < len(vals) and pname in values:
                         vals[k] = fmod_map(tables.maps[pr["map"]], fmod_curve_at(tables.curves[ct["curve"]], tables.curve_kinds[ct["curve"]], values[pname]))
             if fx["dsp"] == FX_THREE_EQ and len(vals) >= 6:
-                out.append({"kind": "eq3", "db": vals[0:3], "hz": vals[3:5], "slope": int(vals[5]), "id": guid.hex()})
+                out.append({"kind": "eq3", "db": vals[0:3], "hz": vals[3:5], "slope": int(vals[5]), "id": guid.hex(),
+                            **({"bands": "parallel"} if tables.eq3_parallel and int(vals[5]) in (0, 2) else {})})
             elif fx["dsp"] == FX_SFX_REVERB and len(vals) >= 13:
                 keys = ("decayMs", "earlyMs", "lateMs", "hfRefHz", "hfRatio", "diffusion", "density", "lowShelfHz",
                         "lowShelfDb", "highCutHz", "earlyLateMix", "wetDb", "dryDb")
@@ -1631,9 +1659,19 @@ def _effect_resp(stage: dict[str, Any], f: np.ndarray, sr: int = RATE) -> np.nda
     rms). A 12 dB
     crossover's high band is inverted, as a Linkwitz-Riley crossover of odd half-order sums flat only so: in phase, its
     two bands cancel at the crossover (measured on the MTRacing 496R's cockpit overrun, a +5 dB low band crossing at
-    400 Hz: the runtime plays it 6.5 dB over its volumes, where the notch had it near 0)"""
+    400 Hz: the runtime plays it 6.5 dB over its volumes, where the notch had it near 0).
+    A 3-EQ with `bands: parallel` (a car's `eq3Parallel`; 12 and 48 dB slopes) is the runtime's own: three bands side by
+    side, the low the lower crossover's low-pass alone, the mid its high-pass times the upper's low-pass, the high the
+    upper crossover's high-pass alone, the 12 dB mid band inverted. Measured on the 496R's cockpit tracks, each band and
+    the flat EQ against the EQ moved out of band (cross-spectra of the runtime's renders): within 0.02-0.3 dB rms over
+    150 Hz-6 kHz, where the model above is 1.4-3.4 dB off. Crossovers under an octave apart notch even a flat EQ there
+    (its 600 and 1000 Hz 48 dB ones by 22 dB each), as the tree above cannot. Its 24 dB EQ fits neither (left as above)"""
     if stage["kind"] == "eq3":
         order = {0: 1, 1: 2, 2: 4}.get(stage["slope"], 2)
+        if stage.get("bands") == "parallel":
+            g = [10.0 ** (d / 20.0) for d in stage["db"]]
+            lp1, hp1, lp2, hp2 = (_butter_s(f, stage["hz"][i], order, h) ** 2 for i, h in ((0, False), (0, True), (1, False), (1, True)))
+            return g[0] * lp1 + (-1.0 if order % 2 else 1.0) * g[1] * hp1 * lp2 + g[2] * hp2
         sign = -1.0 if order % 2 else 1.0
         lp1, hp1 = (_butter_s(f, stage["hz"][0], order, h) ** 2 * (sign if h else 1.0) for h in (False, True))
         lp2, hp2 = (_butter_s(f, stage["hz"][1], order, h) ** 2 * (sign if h else 1.0) for h in (False, True))
@@ -1864,10 +1902,9 @@ def port_engine_from_bank(
     # `wholeLoops`: each recording looped whole, as the bank loops it, instead of a LOOP_S window cut from it and
     # crossfaded (a recording shorter than the window, a limiter's bounce, was tiled with crossfades that smear its beat)
     whole = bool(spec.get("wholeLoops"))
-    # `maxLoopS` (with `wholeLoops`): a recording longer than that looped seamlessly at that length (its steadiest
-    # window) instead of whole, as the transmission's `maxLoopS`: the Porsche 911 RSR's engine plays recordings of 37 to
-    # 155 s, which the runtime restarts from their top each time the revs enter their range
-    max_loop_s = float(spec.get("maxLoopS", 0.0))
+    # `maxLoopS` (whole_loop): the engine's whole loops held to that length; the Porsche 911 RSR's engine plays
+    # recordings of 37 to 155 s, which the runtime restarts from their top each time the revs enter their range
+    max_loop_s = max_loop_s_of(spec, whole, "engineFromBank")
     manifest["throttleGain"] = {}
     manifest["throttleCurve"] = {}
     manifest["flatEngine"] = True
@@ -1886,7 +1923,7 @@ def port_engine_from_bank(
         if "mix" in vs:
             mix = vs["mix"]
         elif vs.get("auto"):
-            tables = FmodEventTables(bank.bank_path, bank_volume_cap(cfg))
+            tables = FmodEventTables(bank.bank_path, bank_volume_cap(cfg), bank.eq3_parallel)
             mix = merge_one_pitch_voices(auto_engine_view(tables, tables.event(vs["event"]), vs.get("fixed", {}),
                                                           effects=bool(spec.get("trackEffects")), bus_pitch=bool(spec.get("busPitch")),
                                                           track_db=vs.get("trackDb"), pitch_st=view_pitch_st(vs),
@@ -1895,7 +1932,7 @@ def port_engine_from_bank(
                                                           wrapped_loops=bool(spec.get("wrappedLoops"))),
                                          join_paces=bool(spec.get("joinPaces")))
         else:
-            mix = bank_engine_view(FmodEventTables(bank.bank_path, bank_volume_cap(cfg)), vs["event"], vs.get("fixed", {}))
+            mix = bank_engine_view(FmodEventTables(bank.bank_path, bank_volume_cap(cfg), bank.eq3_parallel), vs["event"], vs.get("fixed", {}))
         made: dict[str, list[tuple[dict[str, Any], str, np.ndarray, float]]] = {}
         fx_notes: list[str] = []
         moved = False
@@ -1912,11 +1949,9 @@ def port_engine_from_bank(
                 elif spec.get("foldStereo"):
                     raw_x = fold_stereo(raw_x)
                 used_samples.add(f"{view}:{sname}")
-                if whole and max_loop_s > 0.0 and len(raw_x) > max_loop_s * RATE:
-                    loop = make_seamless_loop(ensure_2d(raw_x), max_loop_s, XFADE_S, RATE)
-                elif whole:
-                    # `wholeLoops`: the recording whole, as the bank loops it: no window, no crossfade
-                    loop = ensure_2d(raw_x).copy()
+                if whole:
+                    # `wholeLoops`: the recording whole, as the bank loops it: no window, no crossfade (`maxLoopS`)
+                    loop = whole_loop(raw_x, max_loop_s)
                 else:
                     # The loop from the opening seconds after the start offset (BANK_LOOP_FROM_S); its level the whole
                     # recording's, as FMOD loops all of it
@@ -2085,7 +2120,7 @@ def port_engine_from_bank(
     front = spec["ext"].get("front")
     if front:
         bank = ext_bank
-        tables = FmodEventTables(bank.bank_path, bank_volume_cap(cfg))
+        tables = FmodEventTables(bank.bank_path, bank_volume_cap(cfg), bank.eq3_parallel)
         mix = bank_engine_view(tables, spec["ext"]["event"], front)
         angle_param = "Event Cone Angle"
         manifest["engineFront"] = []
@@ -2351,10 +2386,13 @@ def port_events_from_bank(
       player's boost)
     - silent: events that must play nothing (the port stops if one does), listed as `silentEvents` (with a view's gear
       change its gear event leaves silent, e.g. `gear_down_ext`, and `transmission` when the bank has no such event)
+    - muted: events the car leaves out by choice although the bank sounds them (only `wind` for now): nothing is ported
+      for them, and they are listed in `silentEvents` too, so the game's own layer in their place stays quiet as well
+      (CarAudio's procedural wind)
     """
     spec = cfg["eventsFromBank"]
     ini = cfg.get("soundsIni", {})
-    tables = FmodEventTables(bank.bank_path, bank_volume_cap(cfg))
+    tables = FmodEventTables(bank.bank_path, bank_volume_cap(cfg), bank.eq3_parallel)
     outside_db = spec.get("outsideDb", {})
     spatial_db = spec.get("spatialDb", {})
     engine_events = {v: cfg["engineFromBank"][v]["event"] for v in ("int", "ext")}
@@ -2543,6 +2581,9 @@ def port_events_from_bank(
         rpm_max = float(pinfo[rpm_name]["max"]) if rpm_name else 0.0
         held = {n: float(AUTO_HELD.get(n, p["min"])) for n, p in pinfo.items()}
         held.update(tr.get("fixed", {}))
+        # `maxLoopS` (whole_loop): its whole loops held to that length; the 496R's on-load whine is 172 s, every 10 s of
+        # it within 0.1 dB and 1 dB per octave of the first, and alone over the bank's size budget whole
+        max_loop_s = max_loop_s_of(tr, whole, "transmission")
         recs = [r for r in event_sheet_instruments(tables, ev_guid) if r["wav"] is not None and r["wav"] in tables.wav_index and r["loop"] != 0]
         if not recs:
             raise ValueError(f"{tr['event']}: no looping recording")
@@ -2595,7 +2636,7 @@ def port_events_from_bank(
             values_ref = {**held, speed: s_ref, "throttle": t_ref, **({rpm_name: x_ref} if rpm_name else {})}
             sname, raw = (bank.get_whole_loop if whole else bank.get)(int(tables.wav_index[rec["wav"]]))
             used_samples.add(f"trans:{sname}")
-            loop = ensure_2d(raw).copy() if whole else make_seamless_loop(raw, LOOP_S, XFADE_S, RATE)
+            loop = whole_loop(raw, max_loop_s) if whole else make_seamless_loop(raw, LOOP_S, XFADE_S, RATE)
             native = rms(raw)
             stages = chain_effects(tables, rec["chain"], values_ref) if track_fx else []
             # `liveEq`: its three-band EQs left to the player, which runs them after the pitch change as the runtime does
@@ -2603,6 +2644,8 @@ def port_events_from_bank(
             # runtime's level over speed within 0.5-1.4 dB of the EQ run after the pitch, up to 5 dB off it baked); the
             # rest (reverb, low-pass) baked. Parameters it holds fixed only: an EQ automated over speed is not followed
             live = [st for st in stages if st["kind"] == "eq3"] if tr.get("liveEq") else []
+            if any(st.get("bands") for st in live):
+                raise ValueError("liveEq: the player's three-band EQ has no parallel bands (eq3Parallel)")
             stages = [st for st in stages if st not in live]
             if stages:
                 baked = apply_track_effects(loop, [(1.0, [(1.0, stages)])], 1.0)
@@ -3068,6 +3111,14 @@ def port_events_from_bank(
     if "transmission" not in spec and "transmission" not in silent \
             and not any(path.rsplit("/", 1)[-1] == "transmission" and g in tables.events for g, path in tables.event_paths.items()):
         silent.append("transmission")
+    # Events left out by choice, so that nothing plays for them at all (iballobar13's Copa Montana's wind, the
+    # user's call on 9 Dec 2026)
+    for name in spec.get("muted", []):
+        if name != "wind":
+            raise ValueError(f"muted: only the wind can be left out, not {name}")
+        if name in spec:
+            raise ValueError(f"{name}: both ported and muted")
+        silent.append(name)
     # (after any view's gear change the source leaves silent, `gear_down_ext`)
     manifest["silentEvents"] = manifest.get("silentEvents", []) + silent
 
@@ -3083,11 +3134,12 @@ def port_car(
     ext_bank_path = resolve_bank_path(cfg.get("extBank", cfg["intBank"]), banks_root)
 
     raw_pcm16 = bool(cfg.get("rawPcm16", False))
+    eq3_parallel = bool(cfg.get("eq3Parallel", False))
     if bank is not None:
         int_bank = ext_bank = bank
     else:
-        int_bank = LazyBank(int_bank_path, ffmpeg, raw_pcm16)
-        ext_bank = int_bank if ext_bank_path == int_bank_path else LazyBank(ext_bank_path, ffmpeg, raw_pcm16)
+        int_bank = LazyBank(int_bank_path, ffmpeg, raw_pcm16, eq3_parallel)
+        ext_bank = int_bank if ext_bank_path == int_bank_path else LazyBank(ext_bank_path, ffmpeg, raw_pcm16, eq3_parallel)
 
     manifest: dict[str, Any] = {
         "source": cfg["sourceDescription"],
