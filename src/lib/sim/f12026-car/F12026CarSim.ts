@@ -1171,7 +1171,10 @@ function autopilotProfile(
       const vj = v[j];
       const dgJ = G * (gN[j] - 1) - smoothCrest[j] * vj * vj;
       const aLatMax = Math.max(0.5, latAt(vj) + muLat * dgJ) + gT[j];
-      const aLat = Math.max(0, vj * vj * k[j] - gT[j]);
+      // The step turns as tightly as the tighter of its ends: read at its far end alone, a step braking into a short
+      // kink had the grip the kink's way out leaves (on Daytona's approach to the horseshoe the M6 was asked for 1.3 g
+      // of braking at 1.2 g sideways, ran 3 m wide and went off)
+      const aLat = Math.max(0, vj * vj * Math.max(k[i], k[j]) - gT[j]);
       const r = Math.min(1, aLat / Math.max(1e-6, aLatMax));
       const aLong = Math.max(0.5, brkAt(vj) + muBrk * dgJ) * Math.sqrt(Math.max(0.15, 1 - r * r));
       v[i] = Math.min(v[i], Math.sqrt(vj * vj + 2 * aLong * ds));
