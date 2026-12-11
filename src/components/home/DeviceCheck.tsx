@@ -42,12 +42,19 @@ const ROW_ICON_CLASS: Record<CheckTone, string> = {
 export const DeviceCheck: React.FC = () => {
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState<DeviceCheckResult | null>(null);
+  /** The browser stopped the probe part way (a blocked API that throws): likely the devices the check is for */
+  const [failed, setFailed] = useState(false);
 
   const runCheck = useCallback(async () => {
     setChecking(true);
     try {
       const probe = await probeDevice();
       setResult(evaluateDevice(probe));
+      setFailed(false);
+    } catch (error) {
+      console.warn("[device check]", error);
+      setResult(null);
+      setFailed(true);
     } finally {
       setChecking(false);
     }
@@ -59,7 +66,7 @@ export const DeviceCheck: React.FC = () => {
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2.5">
             <h3 className="lc-h3 m-0 text-lc-chalk">
-              {result ? result.headline : "Check this device"}
+              {result ? result.headline : failed ? "Couldn't check this device" : "Check this device"}
             </h3>
             {result ? (
               <Badge tone={TIER_TONE[result.tier]} size="sm" icon={TIER_ICON[result.tier]}>
@@ -70,18 +77,20 @@ export const DeviceCheck: React.FC = () => {
           <p className="lc-body m-0 max-w-[66ch] text-[14px] text-lc-fog">
             {result
               ? result.summary
-              : "Test this browser and graphics card against the specs below. Everything runs locally; nothing is sent or saved."}
+              : failed
+                ? "This browser stopped the check before it finished, which usually means it can't run the game. Try an up-to-date Chrome, Edge or Firefox with hardware acceleration on."
+                : "Test this browser and graphics card against the specs below. Everything runs locally; nothing is sent or saved."}
           </p>
         </div>
 
         <Button
           onClick={runCheck}
           disabled={checking}
-          variant={result ? "secondary" : "primary"}
+          variant={result || failed ? "secondary" : "primary"}
           size="md"
-          icon={<Icon name={checking ? "downloading" : result ? "refresh" : "flyingLap"} />}
+          icon={<Icon name={checking ? "downloading" : result || failed ? "refresh" : "flyingLap"} />}
         >
-          {checking ? "Checking..." : result ? "Check again" : "Check my device"}
+          {checking ? "Checking..." : result || failed ? "Check again" : "Check my device"}
         </Button>
       </div>
 
