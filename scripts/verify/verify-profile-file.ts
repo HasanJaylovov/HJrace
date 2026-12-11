@@ -2,8 +2,8 @@
  * Checks the Save all file (src/lib/net/profile-file.ts) and its import (driver-key.ts importDriverKeyFile): which keys
  * it carries and which stay on the device, that a file can write nothing else, that a refused write puts everything
  * back, that a save made before the settings' migrations takes their marks off, a round trip from one storage to
- * another, the import of key files and Save all files (key only, no key, an unknown version, a bad key, a key file
- * larger than older builds read), and the name-taken sentence in the desktop app.
+ * another, the import of key files and Save all files (key only, no key, a key the storage refuses, an unknown
+ * version, a bad key, a key file larger than older builds read), and the name-taken sentence in the desktop app.
  * Run: node scripts/verify/run-verify.mjs profile-file
  */
 import type { StorageLike } from "../../src/lib/account/save-model";
@@ -179,6 +179,13 @@ async function importing(): Promise<void> {
     "import: a Save all file writes its entries and key",
     res.ok && res.restored === true && res.name === "Alice" && storage.data.get("librecorsa.career") === "{\"round\":3}" && storage.data.get("bugesera.driverKey") === OTHER_KEY,
   );
+
+  // Room for the settings and progress, not for the key after them: nothing written, as for a refused entry
+  const tight = memoryStorage({}, 60);
+  (globalThis as { localStorage?: unknown }).localStorage = tight;
+  res = await importDriverKeyFile(fileOf(save));
+  (globalThis as { localStorage?: unknown }).localStorage = storage;
+  check("import: a Save all file whose key the storage refuses writes nothing", !res.ok && tight.data.size === 0, JSON.stringify(Object.fromEntries(tight.data)));
 
   storage.data.set("bugesera.driverKey", KEY);
   res = await importDriverKeyFile(fileOf(profileFileBody({ "bugesera.track": "rbr" }, "Alice", undefined, null)));

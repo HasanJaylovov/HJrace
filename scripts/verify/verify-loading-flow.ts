@@ -117,6 +117,14 @@ function harness(activationNow: () => ActivationState | null, extra: { ignore?: 
   check("a browser that cannot tell: the first input counts as the gesture", h.log.join(",") === "unlock,unlocked", h.log.join(","));
 }
 {
+  const h = harness(() => null);
+  h.setPads([{ buttons: [{ pressed: true }] }]);
+  h.frame();
+  check("...but a controller button there tries the unlock and listening goes on", h.log.join(",") === "unlock" && h.cancelled() === 0, h.log.join(","));
+  h.target.dispatchEvent(key("x"));
+  check("...until the next key", h.log.join(",") === "unlock,unlock,unlocked" && h.cancelled() === 1, h.log.join(","));
+}
+{
   let notice = true;
   const h = harness(() => ({ hasBeenActive: true, isActive: true }), { ignore: () => notice });
   h.target.dispatchEvent(key("x"));

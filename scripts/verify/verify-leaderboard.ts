@@ -1647,7 +1647,7 @@ async function main(): Promise<void> {
           { state: 'notFaster' },
           { state: 'notEligible', reason: CHALLENGE_MISS_TEXT.fixedSetup },
           { state: 'failed', reason: BOARD_UNREACHABLE, waiting: true },
-          { state: 'failed', reason: 'Too many uploads, try again later', waiting: false },
+          { state: 'failed', reason: 'Too many uploads, try again later', waiting: true },
         ]),
       JSON.stringify(states)
     );

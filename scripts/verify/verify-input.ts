@@ -171,6 +171,7 @@ import { resetAllSettings } from '../../src/components/settings/storage';
 import { ffbFineTuning, ffbStrength, touchLayout } from '../../src/components/settings/defs';
 import { fingerStillOn } from '../../src/lib/input/touch-input';
 import { flyingLapKeyLabel } from '../../src/lib/input/flying-lap-key';
+import { neutralWords } from '../../src/lib/input/neutral-control';
 import type { SettingsEnv } from '../../src/components/settings/env';
 import {
   installedFrom,
@@ -547,6 +548,18 @@ check('the flying-lap key shows as its cap on the device driven, the keyboard\'s
   assert.equal(flyingLapKeyLabel({ ...s, device: 'controller', padButtons: rebindPadButton(s.padButtons, 'flyingLap', 8) }), padButtonLabel(8));
   // A controller with nothing bound to it falls back to the keyboard's key
   assert.equal(flyingLapKeyLabel({ ...s, device: 'controller' }), keyLabel(s.keys.flyingLap[0]));
+  // A wheel's own binding by its kind: a button, a D-pad direction, an axis (never the keyboard's key or "Button -1")
+  const onWheel = (flyingLap: (typeof s.wheel.buttons)['flyingLap']) =>
+    flyingLapKeyLabel({ ...s, device: 'wheel', wheel: { ...s.wheel, buttons: { ...s.wheel.buttons, flyingLap } } });
+  const words = neutralWords();
+  const button = { padId: 'G29', button: 9 };
+  const hat = { padId: 'G29', button: -1, hat: { axis: 9, dir: 'up' as const } };
+  const axis = { padId: 'G29', button: -1, axisPress: { axis: 5, value: -1, rest: 0 } };
+  assert.equal(onWheel(button), words.wheelButton(button));
+  assert.equal(onWheel(hat), words.wheelButton(hat));
+  assert.notEqual(onWheel(hat), keyLabel(s.keys.flyingLap[0]));
+  assert.equal(onWheel(axis), words.wheelButton(axis));
+  assert.ok(!onWheel(axis)?.includes('-1'), String(onWheel(axis)));
 });
 check('stick pedals: right stick up throttle, down brake, dead zone at rest, full a little before the stop', () => {
   const stick = { pedalSources: STICK_SOURCES, stickPedalDeadzone: 0.1 };

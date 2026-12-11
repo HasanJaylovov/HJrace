@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { placeholderMaterial } from "@/lib/render/placeholder-material";
-import { attachWheelBlur } from "@/lib/render/wheel-blur";
+import { attachWheelBlur, disposeWheelBlur } from "@/lib/render/wheel-blur";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { createGltfLoader } from "@/lib/render/gltf-loader";
 import { carTextureBudget, decodeImageAt } from "@/lib/render/car-texture-budget";
@@ -1102,6 +1102,7 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       buildShadowTwinNow = null;
       for (const c of corners) {
         c.tyre?.dispose();
+        if (c.blur) disposeWheelBlur(c.blur);
         c.steer.removeFromParent();
       }
       corners.length = 0;
@@ -1247,7 +1248,10 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
       opponentLod?.dispose();
       driver?.dispose();
       proceduralLivery?.dispose();
-      for (const c of corners) c.tyre?.dispose();
+      for (const c of corners) {
+        c.tyre?.dispose();
+        if (c.blur) disposeWheelBlur(c.blur);
+      }
       for (const slot of skinSlots) if (slot.ownedBySkin) slot.mat.dispose();
       root.removeFromParent();
     },

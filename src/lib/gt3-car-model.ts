@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { placeholderMaterial } from "@/lib/render/placeholder-material";
-import { attachWheelBlur } from "@/lib/render/wheel-blur";
+import { attachWheelBlur, disposeWheelBlur } from "@/lib/render/wheel-blur";
 import { createGltfLoader } from "@/lib/render/gltf-loader";
 import { cleanGt3Material, sharpenCarMaps } from "@/lib/render/ported-car-materials";
 import { installBrakeGlow, type BrakeGlow } from "@/lib/render/brake-glow";
@@ -489,7 +489,10 @@ export function createGt3CarRig(): SimCarRig {
     updateFromTelemetry,
     dispose: () => {
       disposed = true;
-      for (const c of corners) c.tyre?.dispose();
+      for (const c of corners) {
+        c.tyre?.dispose();
+        if (c.blur) disposeWheelBlur(c.blur);
+      }
       brakeGlow?.dispose();
       root.removeFromParent();
     },

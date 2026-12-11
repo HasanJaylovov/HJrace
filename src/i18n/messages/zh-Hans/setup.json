@@ -282,7 +282,7 @@
     "steerLockHint": "盘面转到多少度即打满转向。采用实车角度最为拟真",
     "steerLockReal": "{deg}°，实车角度",
     "lockClass": {
-      "formula": "方程序赛车",
+      "formula": "方程式赛车",
       "prototypes": "原型赛车",
       "lmdh": "LMDh 原型车",
       "groupA": "Group A 房车",
