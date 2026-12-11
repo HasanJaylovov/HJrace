@@ -313,11 +313,12 @@ await check("on the WebHID wheel a stop zeroes it there and opens nothing on the
 });
 
 if (process.platform === "win32") {
-  console.log("  --  the running bridge is checked on macOS and Linux (telemetry only there); on Windows it would open the wheel");
+  console.log("  --  the running bridge is checked on macOS and Linux; on Windows it would open the wheel");
 } else {
   await check("the bridge takes a page allowed with a trailing slash, refuses another, and says it relays telemetry only", async () => {
     const port = await freePort();
-    const bridge = spawn(process.execPath, ["--import", "tsx", resolve("scripts/ffb-bridge/ffb-bridge.ts")], {
+    // --telemetry-only: on macOS the bridge drives an RS50 or G PRO otherwise (and builds its helper at start)
+    const bridge = spawn(process.execPath, ["--import", "tsx", resolve("scripts/ffb-bridge/ffb-bridge.ts"), "--telemetry-only"], {
       env: { ...process.env, FFB_PORT: String(port), FFB_ALLOW_ORIGIN: "https://librecorsa.org/" },
       stdio: ["ignore", "pipe", "pipe"],
     });
