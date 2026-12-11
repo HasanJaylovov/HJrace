@@ -3632,18 +3632,30 @@ export class DriveSession {
      * (adaptive-quality.ts weakGpuStartLevel)
      */
     const weakGpu = !touchGraphics && !prepared && (gpuClass === "weak" || gpuClass === "software");
-    const planOpts = (g: PlayerSettings["graphics"]): PlanOptions => ({
-      touch: touchGraphics,
-      weakGpu,
-      sharpLow: g.sharpLow,
-      sharpen: g.sharpen,
-      // The player's Lowest resolution: the resolution rungs stop there (the effects rungs still run)
-      minScale: g.autoQualityMinScale,
-      order: rungOrder,
-      // Ultra's upscaling: WebGPU's temporal resolve upscales (WebGL has no Ultra); and WebGPU's ladder leaves out the
-      // rungs whose pipelines nothing builds ahead of the step (they were built on the draw path mid-drive)
-      ...(webgpuKit !== null ? { upscale: g.upscale, skip: WEBGPU_UNBUILT_RUNGS } : {}),
-    });
+    /**
+     * Whether a live mirror can draw at all: the HUD mirror on (auto or always) or the car's own (Graphics > Mirrors).
+     * With neither, the mirrors rung would change nothing, a step spent for no frame time: it leaves the ladder
+     */
+    const liveMirrorsPossible = (g: PlayerSettings["graphics"], hud: PlayerSettings["hud"]) =>
+      hud.virtualMirror !== "off" || carMirrorsOn(g, renderer.xr.isPresenting);
+    const planOpts = (g: PlayerSettings["graphics"]): PlanOptions => {
+      const mirrorsOff = !liveMirrorsPossible(g, settings.hud);
+      // WebGPU's ladder leaves out the rungs whose pipelines nothing builds ahead of the step (they were built on the
+      // draw path mid-drive)
+      const skip: readonly RungId[] = [...(webgpuKit !== null ? WEBGPU_UNBUILT_RUNGS : []), ...(mirrorsOff ? (["mirrors"] as const) : [])];
+      return {
+        touch: touchGraphics,
+        weakGpu,
+        sharpLow: g.sharpLow,
+        sharpen: g.sharpen,
+        // The player's Lowest resolution: the resolution rungs stop there (the effects rungs still run)
+        minScale: g.autoQualityMinScale,
+        order: rungOrder,
+        // Ultra's upscaling: WebGPU's temporal resolve upscales (WebGL has no Ultra)
+        ...(webgpuKit !== null ? { upscale: g.upscale } : {}),
+        ...(skip.length > 0 ? { skip } : {}),
+      };
+    };
     const autoQualityText = (g: PlayerSettings["graphics"]) =>
       g.autoQuality ? `auto quality on (lowest ${Math.round(g.autoQualityMinScale * 100)}%)` : "auto quality off";
     const ladderLength = (g: PlayerSettings["graphics"]) => ladderFor(g.quality, g.renderScale, planOpts(g)).length;
@@ -3978,7 +3990,9 @@ export class DriveSession {
         g.upscale !== pg.upscale ||
         g.autoQuality !== pg.autoQuality ||
         g.sharpLow !== pg.sharpLow ||
-        g.autoQualityMinScale !== pg.autoQualityMinScale
+        g.autoQualityMinScale !== pg.autoQualityMinScale ||
+        // (the mirrors rung on or off the ladder: adaptive-quality.ts PlanOptions.skip)
+        liveMirrorsPossible(g, next.hud) !== liveMirrorsPossible(pg, prev.hud)
       ) {
         // The player's own choice: the automatic steps start over from it, in the default order
         rungOrder = undefined;
@@ -10386,6 +10400,7 @@ export class DriveSession {
         // The mirrors render every second drawn frame (30 times a second at 60 fps), and every drawn frame once the game
         // draws under about 45 fps (the 30 fps cap included), so they never drop below about 25 Hz. Low's every fourth
         // frame showed a 7-10 Hz mirror on a 30-40 fps machine (#186)
+        // (every second frame at any rate on automatic quality's mirrors rung: adaptive-quality.ts `mirrors`, applyGraphics)
         const mirrorRefresh = mirrorClock.tick(drawIntervalMs);
         const vmActive = vmOn && !offscreenBare && (warmupSettled || !prepared);
         // Graphics > Mirrors off (#323, Low's default; never in a headset unless the player chose it): no rear-view pass

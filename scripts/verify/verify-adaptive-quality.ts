@@ -7,7 +7,10 @@
  * fine run with headroom, the wait doubling after each flip back down, giving up after a few; one rung better at the
  * next session. The page's own work per frame as the CPU reading where no GPU timer runs. And the GPU timer's part: a
  * GPU-bound or CPU-bound reading moves the next rung to one that helps that side, keeping the rungs taken, the ladder's
- * length and (with no reading, or on touch) today's order.
+ * length and (with no reading, or on touch) today's order. The CPU's rungs (slower mirrors, simpler distant cars, a
+ * shorter draw distance): on every preset's ladder, Low's included, each turning down its own field only, first on a
+ * CPU-bound reading, the only steps a CPU-bound Low has, the mirrors' off the ladder when no live mirror can draw, and
+ * none of them in a weak GPU's start.
  *
  *   npx tsx scripts/verify/verify-adaptive-quality.ts
  */
@@ -45,7 +48,12 @@ import {
   type GovernorEvent,
   type GraphicsQuality,
   type PlanOptions,
+  type RungId,
+  ULTRA_EXTRAS,
   UPSCALE_RUNGS,
+  WEBGPU_UNBUILT_RUNGS,
+  CPU_RUNGS,
+  weakGpuStartLevel,
 } from "../../src/lib/render/adaptive-quality";
 
 let failed = 0;
@@ -110,6 +118,102 @@ check("High at 150% (supersampling) steps to 127.5% and 105%", Math.abs(planAt("
 check("Level 0 is the preset as chosen", JSON.stringify(planAt("medium", 0.9, 0)) === JSON.stringify(presetPlan("medium", 0.9)));
 check("Each level turns down one more thing than the last", [1, 2, 3, 4, 5, 6, 7].every((l) => JSON.stringify(planAt("medium", 1, l)) !== JSON.stringify(planAt("medium", 1, l - 1))));
 
+// --- The CPU's rungs: fewer draws a frame (the mirrors, the distant cars, the scenery) ---
+{
+  const QUALITIES = ["low", "medium", "high", "ultra"] as const;
+  const OPTS: PlanOptions[] = [{}, { touch: true }, { weakGpu: true }, { sharpLow: true }, { minScale: 1 }, { minScale: 0.8, touch: true }, { upscale: "native" }];
+  const full = (p: ReturnType<typeof presetPlan>) => !p.halfMirrors && !p.farCars && !p.shortScenery;
+  check("Every preset plan draws the mirrors, the AI cars and the scenery in full", QUALITIES.every((q) => OPTS.every((o) => full(presetPlan(q, 1, o)))));
+  check(
+    "Every preset's ladder has the three CPU rungs, whatever the device, floor or Sharp Low",
+    QUALITIES.every((q) => OPTS.every((o) => CPU_RUNGS.every((id) => ladderFor(q, 1, o).some((r) => r.id === id))))
+  );
+  // Each rung turns its own field down and nothing else; the level before it has the field as chosen (the way back up)
+  const fieldOf = { mirrors: "halfMirrors", farCars: "farCars", scenery: "shortScenery" } as const;
+  const onlyItsField = QUALITIES.every((q) =>
+    OPTS.every((o) => {
+      const ladder = ladderFor(q, 1, o);
+      return CPU_RUNGS.every((id) => {
+        const i = ladder.findIndex((r) => r.id === id);
+        const before = planAt(q, 1, i, o);
+        const after = planAt(q, 1, i + 1, o);
+        const field = fieldOf[id];
+        const changed = Object.keys({ ...before, ...after }).filter((k) => JSON.stringify((before as unknown as Record<string, unknown>)[k]) !== JSON.stringify((after as unknown as Record<string, unknown>)[k]));
+        return !before[field] && after[field] === true && changed.length === 1 && changed[0] === field;
+      });
+    })
+  );
+  check("Each CPU rung turns down its own field only (resolution, preset, shadows untouched), and the level before has it in full", onlyItsField);
+  check(
+    "The mirrors go before the car reflections (desktop and touch): the HUD mirror is the costliest pass after the view",
+    ladderFor("medium", 1).map((r) => r.id).indexOf("mirrors") < ladderFor("medium", 1).map((r) => r.id).indexOf("reflections") &&
+      ladderFor("high", 1, { touch: true }).map((r) => r.id)[0] === "mirrors"
+  );
+  // A CPU-bound Low (the GPU timer or the page's own work): the CPU's rungs first, the resolution ones refused
+  const lowIds = (order: readonly RungId[]) => ladderFor("low", 1, { order }).map((r) => r.id).join(",");
+  const cpuLow = lowIds(orderForBound("low", 1, 0, "cpu", undefined, true));
+  const workLow = lowIds(orderForBound("low", 1, 0, stepBound(null, 14, HZ60).bound, undefined, stepBound(null, 14, HZ60).measured));
+  check("Low, CPU-bound from a page-work reading alone (no GPU timer: many Intel desktops on WebGL): as with the timer", workLow === cpuLow, workLow);
+  {
+    // The session's handling: CPU-bound slow seconds for two minutes on Low at 50 % with a Lowest resolution of 60 %
+    // (#381: "lowered: nothing" before). It takes the three CPU rungs and keeps asking
+    const order = orderForBound("low", 0.5, 0, "cpu", undefined, true);
+    const ladder = ladderFor("low", 0.5, { order }).map((r) => r.id);
+    const g = new QualityGovernor(ladder.length, 0);
+    let t = 0;
+    const slow = 2.2 * HZ60;
+    for (; t < 120_000; t += slow) {
+      const e = g.frame(t, slow, HZ60);
+      if (e?.kind === "floor" && g.capped) g.rearm();
+      if (e?.kind === "step" && resolutionStepRefused(ladder[e.level - 1], "cpu", true, false)) g.capAt(e.level - 1);
+    }
+    check("Low at 50% CPU-bound for two minutes (#381): the three CPU steps taken", g.level === 3 && ladder.slice(0, 3).every((id) => (CPU_RUNGS as readonly string[]).includes(id)), `level ${g.level}: ${ladder.slice(0, g.level).join(",")}`);
+  }
+  check("GPU-bound: resolution and MSAA lead, the CPU's rungs after (High)", orderForBound("high", 1, 0, "gpu").join(",").startsWith("res85,res70,msaa,mirrors"));
+  check("Ultra: its extras first, the CPU's rungs among High's after them", ladderFor("ultra", 1).slice(0, ULTRA_EXTRAS.length).every((r, i) => r.id === ULTRA_EXTRAS[i]) && CPU_RUNGS.every((id) => ladderFor("ultra", 1).findIndex((r) => r.id === id) >= ULTRA_EXTRAS.length));
+  check("None of them is a resolution rung (never refused on a CPU-bound reading)", CPU_RUNGS.every((id) => !isResolutionRung(id) && !resolutionStepRefused(id, "cpu", true, false)));
+  check(
+    "A level carried with them keeps them (only the resolution rungs are left out)",
+    carriedWithoutResolution("low", 1, 3, { order: orderForBound("low", 1, 0, "cpu", undefined, true) }).level === 3
+  );
+  // No live mirror (the HUD mirror off, Graphics > Mirrors off): the session leaves the mirrors rung off (skip)
+  const noMirrors = (o: PlanOptions = {}): PlanOptions => ({ ...o, skip: [...(o.skip ?? []), "mirrors"] });
+  check(
+    "No live mirror: the mirrors rung is off every ladder, the others in their order",
+    QUALITIES.every((q) =>
+      OPTS.every((o) => {
+        const with_ = ladderFor(q, 1, o).map((r) => r.id);
+        const without = ladderFor(q, 1, noMirrors(o)).map((r) => r.id);
+        return !without.includes("mirrors") && without.join(",") === with_.filter((id) => id !== "mirrors").join(",");
+      })
+    )
+  );
+  check("...and no level turns the mirrors down", [0, 1, 2, 3, 4, 5, 6, 7, 8, 99].every((l) => !planAt("low", 1, l, noMirrors()).halfMirrors));
+  check(
+    "...with WebGPU's own skips kept",
+    (() => {
+      const o = noMirrors({ upscale: "native", skip: WEBGPU_UNBUILT_RUNGS });
+      const ids = ladderFor("ultra", 1, o).map((r) => r.id);
+      return !ids.includes("mirrors") && WEBGPU_UNBUILT_RUNGS.every((id) => !ids.includes(id)) && ids.includes("farCars");
+    })()
+  );
+}
+
+// --- A weak GPU's start (#278): the ladder's floor of the rungs it had, the CPU's after it (an owner call) ---
+{
+  const weak = { weakGpu: true };
+  check(
+    "Medium and High start a weak GPU at the floor of the GPU's rungs, the CPU's left for the governor",
+    (["medium", "high"] as const).every((q) => {
+      const ids = ladderFor(q, 1, weak).map((r) => r.id);
+      const at = weakGpuStartLevel(q, 1, weak);
+      const start = planAt(q, 1, at, weak);
+      return at > 0 && ids.slice(at).join() === CPU_RUNGS.join() && !start.halfMirrors && !start.farCars && !start.shortScenery && !start.reflections && start.shadows === "half";
+    })
+  );
+  check("Low and any other GPU start at level 0", weakGpuStartLevel("low", 1, weak) === 0 && weakGpuStartLevel("medium", 1) === 0);
+}
+
 // --- The player's Lowest resolution (PlanOptions.minScale) ---
 {
   const QUALITIES = ["low", "medium", "high"] as const;
@@ -134,7 +238,7 @@ check("Each level turns down one more thing than the last", [1, 2, 3, 4, 5, 6, 7
       const explicit: Case = { ...c, opts: { ...c.opts, minScale: 0.6 } };
       return (
         idsOf(c) === idsOf(explicit) &&
-        [0, 1, 2, 3, 4, 5, 6].every(
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].every(
           (l) =>
             JSON.stringify(planAt(c.q, c.s, l, c.opts)) === JSON.stringify(planAt(c.q, c.s, l, explicit.opts)) &&
             loweredSummary(c.q, c.s, l, c.opts) === loweredSummary(c.q, c.s, l, explicit.opts)
@@ -146,19 +250,19 @@ check("Each level turns down one more thing than the last", [1, 2, 3, 4, 5, 6, 7
   const all = cases(FLOORS);
   check(
     "Floor respected: no level takes the render scale under the Lowest resolution (or the player's own, when lower)",
-    all.every((c) => [0, 1, 2, 3, 4, 5, 6, 99].every((l) => planAt(c.q, c.s, l, c.opts).renderScale >= Math.min(c.s, c.opts.minScale!) - 1e-9)),
+    all.every((c) => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 99].every((l) => planAt(c.q, c.s, l, c.opts).renderScale >= Math.min(c.s, c.opts.minScale!) - 1e-9)),
     `${all.length} cases`
   );
   check(
     "From 70% up the floor holds for the image too (Sharp Low off, a two-thirds drop, is not taken under it)",
     all
       .filter((c) => c.opts.minScale! >= 0.7)
-      .every((c) => [0, 1, 2, 3, 4, 5, 6, 99].every((l) => shown(c, l) >= Math.min(c.s, c.opts.minScale!) - 1e-9))
+      .every((c) => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 99].every((l) => shown(c, l) >= Math.min(c.s, c.opts.minScale!) - 1e-9))
   );
   const atFull = all.filter((c) => c.opts.minScale === 1 && c.s <= 1 + 1e-9);
   check(
     "100% never lowers the resolution: no resolution or Sharp Low rung, the image as chosen at every level",
-    atFull.every((c) => !/res85|res70|sharp/.test(idsOf(c)) && [1, 2, 3, 4, 5, 6, 99].every((l) => Math.abs(shown(c, l) - c.s) < 1e-9)),
+    atFull.every((c) => !/res85|res70|sharp/.test(idsOf(c)) && [1, 2, 3, 4, 5, 6, 7, 8, 9, 99].every((l) => Math.abs(shown(c, l) - c.s) < 1e-9)),
     `${atFull.length} cases`
   );
   check(
@@ -458,12 +562,12 @@ check("Each level turns down one more thing than the last", [1, 2, 3, 4, 5, 6, 7
   const gpuFirst = ids("high", 1, { order: orderForBound("high", 1, 2, "gpu") });
   check("High, GPU-bound after the two resolution rungs: MSAA and bloom next", gpuFirst.startsWith("res85,res70,msaa"), gpuFirst);
   const cpuFirst = ids("high", 1, { order: orderForBound("high", 1, 0, "cpu") });
-  check("High, CPU-bound from the top: reflections, mirrors, distant cars, shadows, scenery before resolution", cpuFirst.startsWith("reflections,mirrors,farCars,shadows,scenery,res85,res70"), cpuFirst);
+  check("High, CPU-bound from the top: mirrors, reflections, distant cars, shadows, scenery before resolution", cpuFirst.startsWith("mirrors,reflections,farCars,shadows,scenery,res85,res70"), cpuFirst);
   const cpuLater = ids("high", 1, { order: orderForBound("high", 1, 1, "cpu") });
-  check("High, CPU-bound after 85%: 85% stays first, then CPU rungs before 70%", cpuLater.startsWith("res85,reflections,mirrors,farCars,shadows,scenery,res70"), cpuLater);
+  check("High, CPU-bound after 85%: 85% stays first, then CPU rungs before 70%", cpuLater.startsWith("res85,mirrors,reflections,farCars,shadows,scenery,res70"), cpuLater);
   const cpuLow = ids("low", 1, { order: orderForBound("low", 1, 0, "cpu", undefined, true) });
   check("Low, CPU-bound with a timer: mirrors, distant cars, scenery before resolution rungs", cpuLow === "mirrors,farCars,scenery,res85,res70", cpuLow);
-  check("Medium GPU-bound from the top: the order is today's for the first rungs", ids("medium", 1, { order: orderForBound("medium", 1, 0, "gpu") }).startsWith("res85,res70,reflections"));
+  check("Medium GPU-bound from the top: the order is today's for the first rungs", ids("medium", 1, { order: orderForBound("medium", 1, 0, "gpu") }).startsWith("res85,res70,mirrors,reflections"));
 
   const order = orderForBound("high", 1, 0, "cpu");
   rememberLevel("high", 1, 3, 10_000, { order });
