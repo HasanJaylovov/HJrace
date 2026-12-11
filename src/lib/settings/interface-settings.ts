@@ -74,8 +74,20 @@ export function parseInterface(v: unknown): InterfaceSettings {
   };
 }
 
-const DEFAULT_CUSTOM_LIVERY: CustomLiveryColors = { primary: "#00c8ff", secondary: "#12151e", accent: "#ff3355" };
+export const DEFAULT_CUSTOM_LIVERY: CustomLiveryColors = { primary: "#00c8ff", secondary: "#12151e", accent: "#ff3355" };
 const LIVERY_HEX_RE = /^#[0-9a-fA-F]{6}$/;
+
+/** The saved custom F1 livery: each colour a #rrggbb hex (lower case), else the default's */
+export function parseCustomLivery(v: unknown): CustomLiveryColors {
+  const d = DEFAULT_CUSTOM_LIVERY;
+  if (!isObj(v)) return { ...d };
+  const hex = (raw: unknown, fb: string) => (isStr(raw) && LIVERY_HEX_RE.test(raw) ? raw.toLowerCase() : fb);
+  return {
+    primary: hex(v.primary, d.primary),
+    secondary: hex(v.secondary, d.secondary),
+    accent: hex(v.accent, d.accent),
+  };
+}
 
 function readRawSettings(): Record<string, unknown> | null {
   if (typeof window === "undefined") return null;
@@ -99,19 +111,7 @@ export function readAnonymousUsage(): boolean {
 /** Reads the saved F1 livery choice without importing player-settings.ts and its sim/render/input graph */
 export function readStoredLivery(): { liveryId: string | null; customLivery: CustomLiveryColors } {
   const raw = readRawSettings();
-  const liveryId = raw && isStr(raw.liveryId) ? raw.liveryId : null;
-  const v = raw && isObj(raw.customLivery) ? raw.customLivery : null;
-  const hex = (x: unknown, fb: string) => (isStr(x) && LIVERY_HEX_RE.test(x) ? x.toLowerCase() : fb);
-  return {
-    liveryId,
-    customLivery: v
-      ? {
-          primary: hex(v.primary, DEFAULT_CUSTOM_LIVERY.primary),
-          secondary: hex(v.secondary, DEFAULT_CUSTOM_LIVERY.secondary),
-          accent: hex(v.accent, DEFAULT_CUSTOM_LIVERY.accent),
-        }
-      : { ...DEFAULT_CUSTOM_LIVERY },
-  };
+  return { liveryId: raw && isStr(raw.liveryId) ? raw.liveryId : null, customLivery: parseCustomLivery(raw?.customLivery) };
 }
 
 /** Updates only `liveryId` in stored settings; `/play` fills any remaining fields from defaults on load */

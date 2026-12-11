@@ -211,9 +211,14 @@ export interface AudioSettings {
 // The interface settings (units, scale, palette, detail, language) live in interface-settings.ts, which every page's
 // language provider reads without the rest of these settings
 export * from "./interface-settings";
-import { DEFAULT_INTERFACE_SETTINGS, parseInterface, SETTINGS_STORAGE_KEY, type InterfaceSettings } from "./interface-settings";
-export { DEFAULT_CUSTOM_LIVERY, parseCustomLivery } from "./livery-storage";
-import { DEFAULT_CUSTOM_LIVERY, parseCustomLivery } from "./livery-storage";
+import {
+  DEFAULT_CUSTOM_LIVERY,
+  DEFAULT_INTERFACE_SETTINGS,
+  parseCustomLivery,
+  parseInterface,
+  SETTINGS_STORAGE_KEY,
+  type InterfaceSettings,
+} from "./interface-settings";
 
 export type LibraryKind = "cars" | "circuits";
 

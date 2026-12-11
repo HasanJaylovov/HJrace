@@ -2,7 +2,7 @@
  * Verifies the homepage import boundary and the extracted lightweight boundary modules:
  * 1. Walking static runtime imports from `src/components/home/HomeHub.tsx` must never reach
  *    `src/lib/settings/player-settings.ts` or `src/lib/input/device-input.ts`.
- * 2. `livery-storage.ts` reads/writes `liveryId` and `customLivery` under `bugesera.settings.v1`
+ * 2. `interface-settings.ts` reads/writes `liveryId` and `customLivery` under `bugesera.settings.v1`
  *    non-destructively without overwriting simulator settings or triggering migrations.
  * 3. `menu-gamepad.ts` polls gamepads, normalizes Android layouts, suffixes duplicate IDs,
  *    decodes POV hats, matches Logitech HID++ USB IDs, and supports `registerPadSourceEnricher`.
@@ -11,13 +11,13 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { transformSync } from "esbuild";
-import { SETTINGS_STORAGE_KEY } from "../../src/lib/settings/interface-settings";
 import {
   DEFAULT_CUSTOM_LIVERY,
   parseCustomLivery,
   readStoredLivery,
+  SETTINGS_STORAGE_KEY,
   writeStoredLiveryId,
-} from "../../src/lib/settings/livery-storage";
+} from "../../src/lib/settings/interface-settings";
 import {
   browserLaysOutPads,
   connectedPads,
@@ -108,7 +108,10 @@ function walkClientImports(entryRel: string): { visited: number; violations: str
 
 function withMockStorage(fn: (store: Map<string, string>) => void): void {
   const prev = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const prevWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
   const store = new Map<string, string>();
+  // writeStoredLiveryId writes in a browser only (typeof window)
+  if (!prevWindow) Object.defineProperty(globalThis, "window", { configurable: true, value: globalThis });
   Object.defineProperty(globalThis, "localStorage", {
     configurable: true,
     value: {
@@ -123,6 +126,7 @@ function withMockStorage(fn: (store: Map<string, string>) => void): void {
   } finally {
     if (prev) Object.defineProperty(globalThis, "localStorage", prev);
     else delete (globalThis as { localStorage?: unknown }).localStorage;
+    if (!prevWindow) delete (globalThis as { window?: unknown }).window;
   }
 }
 
@@ -159,7 +163,7 @@ function withMockNavigator(
   console.log(`PASS: HomeHub.tsx client import graph (${visited} files) excludes player-settings.ts and device-input.ts`);
 }
 
-// 2. livery-storage.ts behavior
+// 2. interface-settings.ts livery read and write
 {
   assert.deepEqual(parseCustomLivery(null), DEFAULT_CUSTOM_LIVERY);
   assert.deepEqual(
@@ -202,7 +206,7 @@ function withMockNavigator(
     writeStoredLiveryId("papaya26");
     assert.deepEqual(JSON.parse(store.get(SETTINGS_STORAGE_KEY) ?? "{}"), { liveryId: "papaya26" });
   });
-  console.log("PASS: livery-storage.ts read/write preserves simulator settings and handles corrupt JSON");
+  console.log("PASS: interface-settings.ts livery read/write preserves simulator settings and handles corrupt JSON");
 }
 
 // 3. menu-gamepad.ts behavior (zero device-input.ts import)
