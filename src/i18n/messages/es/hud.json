@@ -577,7 +577,7 @@
     "cardLabel": "Resumen de la vuelta {lap}",
     "invalid": "Anulada",
     "pb": "MP",
-    "invalidWall": "Anulada: contacto con el muro",
+    "invalidWall": "Anulada: tocó la barrera",
     "invalidLimits": "Anulada: límites de pista",
     "autopilot": "Piloto automático: sin clasificar",
     "personalBest": "Mejor marca personal",

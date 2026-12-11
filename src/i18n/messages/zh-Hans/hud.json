@@ -577,7 +577,7 @@
     "cardLabel": "第 {lap} 圈摘要",
     "invalid": "无效",
     "pb": "PB",
-    "invalidWall": "无效：碰撞护墙",
+    "invalidWall": "无效：碰触护栏",
     "invalidLimits": "无效：超出赛道边界",
     "autopilot": "自动驾驶：不计排名",
     "personalBest": "个人最佳",

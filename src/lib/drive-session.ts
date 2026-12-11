@@ -113,7 +113,7 @@ import { cameraFeelFrame, type CameraFeelFrame } from "@/lib/render/camera-feel"
 import { setGamepadEvents } from "@/lib/input/gamepad-events";
 import { DISPLAY_FRAMES_AHEAD, DISPLAY_FRAMES_AHEAD_LOW_LATENCY, displayLeadS, LedPlayer, leadPeers } from "@/lib/render/display-lead";
 import { LapDeltaTracker } from "@/lib/sim/lap-delta";
-import { finalCornerZoneStartS, LEGACY_TRACK_LIMITS, TrackLimitsMonitor, type TrackLimitsRules } from "@/lib/sim/track-limits";
+import { finalCornerZoneStartS, LEGACY_TRACK_LIMITS, limitsJudged, TrackLimitsMonitor, type TrackLimitsRules } from "@/lib/sim/track-limits";
 import { stretchTimeS } from "@/lib/sim/course-limits";
 import { LiveBrakingGuide } from "@/lib/sim/live-braking-guide";
 import { sampleProfile, type BrakingGuide } from "@/lib/sim/speed-profile";
@@ -8401,6 +8401,7 @@ export class DriveSession {
 
       // Track limits: in a race, race control judges each excursion once the car is back on the asphalt (warnings,
       // and every third one is a time penalty served at the flag). Any other driving is strict: off is a deleted lap.
+      // A barrier touched while moving deletes the lap anywhere, and in a race it is a strike too (track-limits.ts)
       {
         const t = physics.telemetry;
         // Judged on the car as the frame's step left it (`afterStep`: online, the worker's state of it in the next frame)
@@ -8439,16 +8440,16 @@ export class DriveSession {
               posZ: physics.worldPosition.z,
               // In the pit lane nothing is judged: off the racing surface by design, along its walls (the lap through it
               // does not count for a best lap: the car's own verdict, pit-lane.ts)
-              active:
-                !physics.aiAutopilot && !mpFrozen && !t.pitLane && raceNow?.phase !== "lights" && raceNow?.phase !== "finished",
-              // Barriers: a hill climb's run is done on any touch (judged up to its finish line), a circuit's lap only by
-              // riding the wall
+              active: limitsJudged({ autopilot: physics.aiAutopilot, frozen: mpFrozen, pitLane: t.pitLane != null, phase: raceNow?.phase }),
+              // Barriers: any touch while moving deletes a circuit's lap, and a hill climb's run (judged up to its finish
+              // line). The rigid-body cars count it; the LC26's older engine (`?lc26engine=classic`) reports none, so
+              // nothing is judged on it
               wallContactS: t.f12026?.wallContactS,
               wallRule: !track.pointToPoint
-                ? "ride"
+                ? "lap"
                 : physics.sMeters > track.pointToPoint.finishS && physics.sMeters <= track.pointToPoint.endS
                   ? undefined
-                  : "touch",
+                  : "run",
             });
             // In an AI race, the verdict on the race's lap count (the car's own counts from its first crossing of the line,
             // the race's from the lights: the two move together, so the difference now carries the excursion's lap over)
@@ -8460,9 +8461,10 @@ export class DriveSession {
             // (not the cool-down lap's: the car is the autopilot's after the player's flag, while the status may say racing)
             if (physics.aiAutopilot && !coolDown.active && aiField && raceNow && raceNow.phase === "racing" && lapMarks.autopilot.at(-1) !== raceNow.lap)
               lapMarks.autopilot.push(raceNow.lap);
-            // A strike also deletes the lap time (it never counts as a best lap)
+            // A strike also deletes the lap time (it never counts as a best lap), online in the race's own lap clock too
             if (tlEvent && tlEvent.kind !== "cleared" && tlEvent.kind !== "no_advantage" && tlEvent.lap === t.lapCount) {
               physics.invalidateLap?.();
+              mpRace?.lapClock.invalidateCurrentLap();
               if (tlEvent.reason === "wall_contact") wallDeletedLaps.add(tlEvent.lap);
             }
           }

@@ -577,7 +577,7 @@
     "cardLabel": "랩 {lap} 요약",
     "invalid": "무효",
     "pb": "PB",
-    "invalidWall": "무효: 벽면 접촉",
+    "invalidWall": "무효: 방호벽 접촉",
     "invalidLimits": "무효: 트랙 리밋",
     "autopilot": "오토파일럿: 순위 미반영",
     "personalBest": "개인 최고 기록",

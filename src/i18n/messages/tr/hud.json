@@ -577,7 +577,7 @@
     "cardLabel": "Tur {lap} özeti",
     "invalid": "Geçersiz",
     "pb": "PB",
-    "invalidWall": "Geçersiz: duvar teması",
+    "invalidWall": "Geçersiz: bariyere temas edildi",
     "invalidLimits": "Geçersiz: pist sınırları",
     "autopilot": "Otopilot: sıralamaya girmez",
     "personalBest": "Kişisel en iyi",

@@ -1,8 +1,11 @@
 /**
- * A hard barrier hit, for the online boards: a lap with one stays the player's own (it still counts as a best lap and a
- * ghost here) and never goes on a board, whatever the Practice damage setting. Judged from the impact itself, not from
- * contact: the car's speed into the wall at the moment it touches it (`VehiclePhysics` `WALL_IMPACT`, the speed the
- * damage model takes), so a brush along a barrier at any speed, or a tyre grazing the wall beside a kerb, never counts.
+ * A hard barrier hit, for the online boards: a lap with one never goes on a board, whatever the Practice damage setting.
+ * Judged from the impact itself, not from contact: the car's speed into the wall at the moment it touches it
+ * (`VehiclePhysics` `WALL_IMPACT`, the speed the damage model takes), so a brush along a barrier at any speed, or a tyre
+ * grazing the wall beside a kerb, never counts here. Race control is stricter: any barrier contact while moving deletes
+ * the lap (track-limits.ts, issue #448), so a lap the player drives with a hard hit is a deleted lap already; this mark
+ * is the boards' own check on what a lap says (the Worker refuses one that says it), kept for laps that reach the
+ * recorder without that judging.
  *
  * The rigid-body cars count each impact at or over the line in their telemetry (`wallHardHits`, F12026CarSim.ts): a
  * total that only grows until the car is placed again, so the page sees every one however few telemetry frames reach

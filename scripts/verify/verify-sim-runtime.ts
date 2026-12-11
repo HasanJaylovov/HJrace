@@ -333,8 +333,8 @@ for (const [name, vehicle] of [['f12026-car', 'f12026-car'], ['LC26 as it ships'
     const there = sim.telemetry.f12026?.wallContactS ?? 0;
     const here = r.car.telemetry.f12026?.wallContactS ?? 0;
     check(`${name}: barrier contact, summed in the simulation, reaches the game`, there > 0 && Math.abs(here - there) < 0.02, `${there.toFixed(3)} s there, ${here.toFixed(3)} s here`);
-    // A restart puts the car somewhere else: the sum starts again on both cars, so race control, judging a hill climb's
-    // touch from what the game reads, sees no contact while the hand-over settles
+    // A restart puts the car somewhere else: the sum starts again on both cars, so race control, judging any touch from
+    // what the game reads, sees no contact while the hand-over settles
     const control = new TrackLimitsMonitor();
     control.reset('practice');
     const judge = (n: number) => {
@@ -342,7 +342,7 @@ for (const [name, vehicle] of [['f12026-car', 'f12026-car'], ['LC26 as it ships'
       for (let f = 0; f < n; f++) {
         const t = r.car.telemetry;
         seen.push(t.f12026?.wallContactS ?? 0);
-        const ev = control.update({ nowMs: f * 16, dtS: FRAME_S, lapCount: t.lapCount, distM: r.car.sMeters, offTrack: false, throttle: 0.4, brake: 0, lateralM: 0, curvature: 0, deltaS: null, active: true, wallContactS: t.f12026?.wallContactS, wallRule: 'touch' });
+        const ev = control.update({ nowMs: f * 16, dtS: FRAME_S, lapCount: t.lapCount, distM: r.car.sMeters, offTrack: false, throttle: 0.4, brake: 0, lateralM: 0, curvature: 0, deltaS: null, active: true, wallContactS: t.f12026?.wallContactS, wallRule: 'lap' });
         if (ev) return { ev, seen };
         frame(r, { throttle: 0.4 });
       }

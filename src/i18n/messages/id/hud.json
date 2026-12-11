@@ -577,7 +577,7 @@
     "cardLabel": "Ringkasan lap {lap}",
     "invalid": "Tidak sah",
     "pb": "PB",
-    "invalidWall": "Tidak sah: menyentuh dinding",
+    "invalidWall": "Tidak sah: menyentuh pembatas",
     "invalidLimits": "Tidak sah: batas trek",
     "autopilot": "Autopilot: tidak masuk peringkat",
     "personalBest": "Rekor pribadi",

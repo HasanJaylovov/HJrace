@@ -26,7 +26,7 @@ export type TrialUploadState =
 
 /** Why a finished lap of a time trial never goes to its board (board-words.ts says each in the player's language) */
 export const TRIAL_LAP_LIMITS = "This lap broke the track limits";
-export const TRIAL_LAP_WALL = "This lap was deleted for hitting the wall";
+export const TRIAL_LAP_WALL = "This lap was deleted for touching a barrier";
 export const TRIAL_LAP_AUTOPILOT = "The autopilot drove part of this lap";
 /** The same as leaderboard.ts MOD_LAP (not imported: this file stays free of the upload code) */
 const MOD_CONTENT = "Laps with mod cars or mod circuits stay off the online boards";

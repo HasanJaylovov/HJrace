@@ -57,7 +57,7 @@ export const BOARD_SENTENCES: Readonly<Record<string, MessageKey>> = {
   "Not faster than your best lap": "game.board.errors.notFaster",
   // A time trial lap that never went to the board (challenge-upload.ts): the time trial panel says why
   "This lap broke the track limits": "game.board.errors.trialLimits",
-  "This lap was deleted for hitting the wall": "game.board.errors.trialWall",
+  "This lap was deleted for touching a barrier": "game.board.errors.trialWall",
   "The autopilot drove part of this lap": "game.board.errors.trialAutopilot",
   // A lap with a hard barrier hit (wall-hit.ts): the lap card, the time trial panel and Your best laps say why it stays
   // off the boards, and the Worker refuses one that says so
