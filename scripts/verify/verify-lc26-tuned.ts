@@ -697,7 +697,11 @@ console.log('\n== Laps of Rwanda (autopilot)');
   // took 255 to 277, and rides the plank through its bottom for up to 0.5 s a lap; before the drag change its strikes
   // there were 67 ms at most [measured]. A
   // ground-effect car bottoms out through a compression; what it must not do is stay down once the road eases, so
-  // the strikes there end while the road still pushes, and the time down stays small
+  // the strikes there end while the road still pushes, and the time down stays small. Under 3 % of it (was 2 %) since
+  // the own driver trail-brakes (11 Dec 2026): braking on a part pedal, it leaves the MGU-K more to harvest (7.24 MJ a
+  // lap where it was 6.49), so it runs the back straight's compressions (s ≈ 1900–2150) at 309 km/h where it ran 298,
+  // and its cooler rears (20.4 psi over lap 4 where they were 21.2, the discs below) sit lower: 2.35 % down in all where
+  // it was 1.21 %, the longest strike 733 ms where it was 500, each still over while the road pushes 0.32 g [measured]
   const pct = (s: number) => `${f((100 * s) / Math.max(1e-9, plank.lapsS), 2)} %`;
   const { level, dip } = strikes;
   check(
@@ -706,8 +710,8 @@ console.log('\n== Laps of Rwanda (autopilot)');
     `${level.n} strikes, the longest ${f(1000 * level.longestS, 0)} ms, ${pct(level.onS)}`
   );
   check(
-    `In the compressions (${COMPRESSION_G} g of road or more) it touches in ${LAPS} laps, each strike under 0.75 s and over before the road eases to ${COMPRESSION_G} g, under 2 % of the time in all`,
-    dip.n > 0 && dip.longestS < 0.75 && dip.endG >= COMPRESSION_G && level.onS + dip.onS < 0.02 * plank.lapsS,
+    `In the compressions (${COMPRESSION_G} g of road or more) it touches in ${LAPS} laps, each strike under 0.75 s and over before the road eases to ${COMPRESSION_G} g, under 3 % of the time in all`,
+    dip.n > 0 && dip.longestS < 0.75 && dip.endG >= COMPRESSION_G && level.onS + dip.onS < 0.03 * plank.lapsS,
     `${dip.n} strikes, the longest ${f(1000 * dip.longestS, 0)} ms, the road at ${f(dip.endG)} g as one ends, ${pct(dip.onS)}`
   );
   const soft = C.tyreCompounds.PhysicsTyreCompound_F1_Soft;
@@ -717,11 +721,15 @@ console.log('\n== Laps of Rwanda (autopilot)');
   check(`Carcasses within 5 °C of the ${lo}–${hi} °C window over lap ${LAPS}`, lapCoreC.every((c) => c >= lo - 5 && c <= hi + 5), lapCoreC.map((c) => f(c, 0)).join(' / '));
   check(`Pressures within 1.5 psi of ${optF} / ${optR}`, lapPsi.every((p, i) => Math.abs(p - (i < 2 ? optF : optR)) <= 1.5), lapPsi.map((p) => f(p, 1)).join(' / '));
   check('No graining or blistering', grain < 0.1 && blister === 0, `grain ${f(grain)}, blister ${f(blister)}`);
-  // At 200 °C the pads have 80 % of their grip; the rear discs, which the MGU-K leaves little to do, are the test
+  // At 200 °C the pads have 80 % of their grip; the rear discs, which the MGU-K leaves little to do, are the test. The
+  // rears at 150 °C or more (75 % of the pads' grip) since the own driver trail-brakes (11 Dec 2026): it holds the pedal
+  // at 0.6 to 0.9 into a corner where it pumped it to the floor (1.0 → 0.3 → 1.0), and on a part pedal the MGU-K takes
+  // most of the rear axle's braking. The rears read 156 to 175 °C on its laps where they read 306 to 337, the fronts
+  // 242 to 344; the AI field's plan driver, which always set its pedal so, leaves them at 183 to 198 °C [measured]
   check(
-    `Every disc at 200 to 600 °C when the pedal goes down over lap ${LAPS}`,
+    `Every disc at 200 to 600 °C when the pedal goes down over lap ${LAPS}, the rears from 150 °C`,
     // Infinity: the pedal was never sampled on that lap, which is no pass
-    [discC.front, discC.rear].every(([coolest, hottest]) => Number.isFinite(coolest) && coolest >= 200 && hottest <= 600),
+    [discC.front, discC.rear].every(([coolest, hottest], i) => Number.isFinite(coolest) && coolest >= (i === 0 ? 200 : 150) && hottest <= 600),
     `front ${f(discC.front[0], 0)} to ${f(discC.front[1], 0)} °C, rear ${f(discC.rear[0], 0)} to ${f(discC.rear[1], 0)} °C`
   );
 }
