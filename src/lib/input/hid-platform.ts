@@ -19,11 +19,13 @@ export function hidPlatform(userAgent: string): HidPlatform {
 }
 
 /**
- * Whether `npm run ffb` can drive a wheel on this system: any DirectInput wheel on Windows (FfbHelper.cs), a Logitech
- * RS50 or G PRO on macOS (FfbHelperMac.c). Elsewhere it relays telemetry only, so how to start it is no help.
+ * Whether the force feedback bridge can drive a wheel on this system: any DirectInput wheel on Windows (FfbHelper.cs),
+ * and with `npm run ffb` a Logitech RS50 or G PRO on macOS (FfbHelperMac.c). The desktop app's own bridge (`appBridge`)
+ * has the Windows helper only (launcher/ffbhelper.go). Elsewhere a bridge relays telemetry only, so how to start it is
+ * no help.
  */
-export function bridgeDrivesWheel(platform: HidPlatform): boolean {
-  return platform === "windows" || platform === "mac";
+export function bridgeDrivesWheel(platform: HidPlatform, appBridge = false): boolean {
+  return platform === "windows" || (platform === "mac" && !appBridge);
 }
 
 /** Chrome's words when the system refuses to open a HID device the page was granted (the DOMException's message) */

@@ -374,8 +374,10 @@ function FfbBridgeStatus({ status }: { status: FfbStatus }) {
   if (status.connection === "replaced") {
     return <StatusLine tone="warn" state={tx("takenOver")}>{tx("takenOverLine")}</StatusLine>;
   }
-  // The bridge drives a wheel on Windows, and an RS50 / G PRO on macOS (#280): elsewhere, how to start it is no help
-  if (platform !== null && !bridgeDrivesWheel(platform) && (status.connection === "unreachable" || status.code === "telemetryOnly")) {
+  // The bridge drives a wheel on Windows, and `npm run ffb` an RS50 / G PRO on macOS (#280): elsewhere (the desktop
+  // app's own bridge on a Mac included), how to start it is no help
+  const appBridge = inApp || status.host === "launcher";
+  if (platform !== null && !bridgeDrivesWheel(platform, appBridge) && (status.connection === "unreachable" || status.code === "telemetryOnly")) {
     return <StatusLine tone="warn" state={tx("off")}>{tx("offLineNotWindows")}</StatusLine>;
   }
   if (status.connection === "unreachable") {
@@ -1248,8 +1250,9 @@ export function ForceFeedbackSetup({ first, pairedAbove = false }: { first?: boo
   const testOff = !w.ffbEnabled ? "" : canTestDirection(ffb, hidActive) ? null : tx("needsWheel");
   const browserBlock = useFfbBrowserBlock();
   const platform = useHidPlatform();
+  const inApp = useAppRunsBridge();
   // Blocked where the bridge drives no wheel, it can't help either: the line at the top of Forces says all there is
-  const bridgeHelps = !browserBlock || (platform !== null && bridgeDrivesWheel(platform));
+  const bridgeHelps = !browserBlock || (platform !== null && bridgeDrivesWheel(platform, inApp));
   return (
     <>
       {/* The retired Electron app only, in Simple and Advanced and with force feedback off: its WebHID doesn't work */}

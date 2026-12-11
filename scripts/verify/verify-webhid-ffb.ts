@@ -325,7 +325,9 @@ async function main() {
     assert.equal(hidPlatform("Mozilla/5.0 (X11; CrOS x86_64 16093.0.0) AppleWebKit/537.36 Chrome/158.0.0.0"), "other");
     assert.equal(hidPlatform("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/158.0.0.0"), "mac");
     assert.equal(hidPlatform("Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148"), "other");
-    assert.deepEqual((["windows", "mac", "linux", "other"] as const).map(bridgeDrivesWheel), [true, true, false, false]);
+    assert.deepEqual((["windows", "mac", "linux", "other"] as const).map((p) => bridgeDrivesWheel(p)), [true, true, false, false]);
+    // The desktop app's own bridge has the Windows helper only
+    assert.deepEqual((["windows", "mac", "linux", "other"] as const).map((p) => bridgeDrivesWheel(p, true)), [true, false, false, false]);
   });
   await check("Chrome's open refusal is told apart from other setup failures", () => {
     assert.equal(isHidOpenRefusal("Failed to open the device."), true);
