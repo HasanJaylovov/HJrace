@@ -1,5 +1,6 @@
 // Runs the scripts/verify/verify-*.ts suites and reports every failure, not just the first.
-// Usage: node scripts/verify/run-verify.mjs            (every suite except the slow verify-driver-laps, several at once)
+// Usage: node scripts/verify/run-verify.mjs            (every suite except the slow verify-driver-laps and the
+//                                                         collider-build fingerprint tool, several at once)
 //        node scripts/verify/run-verify.mjs --record   (the same, then writes each suite's time to verify-timings.json)
 //        node scripts/verify/run-verify.mjs driver-laps [args...]   (one named suite on its own, extra args passed through)
 //
@@ -18,6 +19,9 @@ import { fileURLToPath } from "node:url";
 
 const scriptsDir = dirname(fileURLToPath(import.meta.url));
 const SLOW = new Set(["verify-driver-laps.ts"]);
+// Tools named as suites that need a circuit to look at (`run-verify.mjs collider-build <trackId>`): a fingerprint to
+// compare between two checkouts, nothing to pass or fail on its own
+const NEEDS_ARGS = new Set(["verify-collider-build.ts"]);
 // Suites whose checks have tight windows on real timers: gpu-health gives up on a fence at a 60 ms timeout and wants
 // the wait under a second, input measures the WebHID kerb buzz's frequency from 16 ms timers, worker-pacer wants a
 // woken worker to handle a message within a millisecond and sim-worker-thread a stalled page's wakes 4 ms apart. A busy
@@ -70,7 +74,7 @@ async function runAll() {
   }
   const recorded = (suite) => (typeof timings[suite] === "number" ? timings[suite] : Infinity);
   const suites = readdirSync(scriptsDir)
-    .filter((f) => /^verify-.*\.ts$/.test(f) && !SLOW.has(f))
+    .filter((f) => /^verify-.*\.ts$/.test(f) && !SLOW.has(f) && !NEEDS_ARGS.has(f))
     .sort((a, b) => recorded(b) - recorded(a) || a.localeCompare(b));
   const together = suites.filter((s) => !ALONE.has(s));
   const alone = suites.filter((s) => ALONE.has(s));
