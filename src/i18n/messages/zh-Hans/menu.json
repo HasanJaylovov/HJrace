@@ -93,7 +93,7 @@
     "ownButton": "赞助 LibreCorsa"
   },
   "credits": {
-    "intro": "LibreCorsa 是一款在浏览器中执行的开源模拟赛车游戏。你可在各类赛道与爬山赛中驾驶方程序赛车、GT3、LMDh 与各式原型车、公路车，以及 Chaparral 2D、Porsche 934、BMW M1 Procar 等经典车款。",
+    "intro": "LibreCorsa 是一款在浏览器中执行的开源模拟赛车游戏。你可在各类赛道与爬山赛中驾驶方程式赛车、GT3、LMDh 与各式原型车、公路车，以及 Chaparral 2D、Porsche 934、BMW M1 Procar 等经典车款。",
     "supportModders": "支持模组作者",
     "supportModdersBody": "这些赛道和车辆都是他们的作品。制作群中写明了每一项的收录方式：经作者许可、依照其发布时附带的许可证，或未注明许可证。如果你喜欢某个作品，可以直接向它的作者致谢。",
     "moreWorks": "{works} 等另外 {count} 件作品",
@@ -180,7 +180,7 @@
     "yearCars": "{year} 年车款",
     "withPhysics": "{sub}，{physics} 物理",
     "physics": "物理",
-    "physicsHint": "应用于所有移植的方程序开轮赛车"
+    "physicsHint": "应用于所有移植的方程式开轮赛车"
   },
   "carBrowser": {
     "label": "车辆",
@@ -1170,7 +1170,7 @@
     "errorInsecure": "下载链接被重新导向至不安全的位址（非 https），因此未读取该文件。"
   },
   "mods": {
-    "intro": "模组套件可为游戏新增赛道、车辆与涂装。套件仅包含数据、绝不含程序码，并会保留在此浏览器中直到你移除。在模组赛道或驾驶模组车辆跑出的单圈仅供个人保存，不会计入线上圈速榜与每周挑战。",
+    "intro": "模组套件可为游戏新增赛道、车辆与涂装。套件仅包含数据、绝不含代码，并会保留在此浏览器中直到你移除。在模组赛道或驾驶模组车辆跑出的单圈仅供个人保存，不会计入线上圈速榜与每周挑战。",
     "importZip": "汇入 .zip",
     "importArchive": "导入 .zip、.7z 或 .rar",
     "importFolder": "汇入文件夹",

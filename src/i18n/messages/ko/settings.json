@@ -1231,8 +1231,8 @@
     },
     "hud": {
       "title": "HUD 표시 항목",
-      "gtLikeTitle": "GT-Like 레이아웃",
-      "gtLikeDescription": "GT-Like 레이아웃에 표시할 항목입니다. 끈 항목은 표시되지 않습니다."
+      "gtLikeTitle": "GT 스타일 레이아웃",
+      "gtLikeDescription": "GT 스타일 레이아웃에 표시할 항목입니다. 끈 항목은 표시되지 않습니다."
     },
     "camera": {
       "title": "카메라",
