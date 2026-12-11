@@ -230,6 +230,8 @@ export interface SimulatorCar {
   tireCompound: TireCompound;
   /** The compounds the car's data fills, softest first (a super soft only where it has one); absent: the usual five */
   readonly tyreCompounds?: readonly TireCompound[];
+  /** A compound that is a qualifying tyre, which an AI car neither starts a race on nor fits at a stop; absent: none */
+  readonly qualifyingCompound?: TireCompound;
 
   /** Advance by a render frame */
   step(dtSeconds: number, inputs: Partial<ControlInputs>): unknown;

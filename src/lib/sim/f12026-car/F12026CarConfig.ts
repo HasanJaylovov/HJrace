@@ -1612,6 +1612,11 @@ export interface CarPhysicsConfig {
    */
   tyreCompounds: Partial<Record<PhysicsTyreCompound, TyresCompoundData>>;
   compoundSlots: Record<BaseCompoundSlot, PhysicsTyreCompound> & { supersoft?: PhysicsTyreCompound };
+  /**
+   * A slot whose compound is a qualifying tyre, a lap or two of grip (the Audi R8 Hypercar's): an AI car starts a race
+   * on the next slot instead, and never fits it at a stop. Absent: none
+   */
+  qualifyingSlot?: CompoundSlot;
   /** A prototype's own hybrid controls in place of the performance modes (`EnduranceHybridDialsData`) */
   hybridDials?: EnduranceHybridDialsData;
   /**

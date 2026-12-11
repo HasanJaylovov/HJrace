@@ -82,6 +82,7 @@ const MEMBERS: Record<keyof SimulatorCar, MemberKind> = {
   tireCompound: "config",
   // The car's data, the same on the twin and the worker's car
   tyreCompounds: "local",
+  qualifyingCompound: "local",
   trackLimitsMode: "config",
   trackLimitsHold: "config",
   gridHold: "config",

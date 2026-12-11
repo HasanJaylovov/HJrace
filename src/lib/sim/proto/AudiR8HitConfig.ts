@@ -1336,6 +1336,8 @@ export const AUDI_R8_HIT_CONFIG = {
     intermediate: 'PhysicsTyreCompound_Proto_Intermediate',
     wet: 'PhysicsTyreCompound_Proto_Wet',
   },
+  // The qualifier lasts two or three laps at Daytona: the AI races on the race tyre
+  qualifyingSlot: 'soft',
 } satisfies CarPhysicsConfig;
 
 /** The qualifier's peak brake and drive slip as the tyre model reads them (`nominalPeakBrakeSlip`, `nominalPeakDriveSlip`) */
