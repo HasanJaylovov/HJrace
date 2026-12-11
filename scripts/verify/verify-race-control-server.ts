@@ -410,7 +410,7 @@ async function main() {
   }
   {
     // Race control on many cars at once: 20 cars in pairs 4 m apart, the one behind closing, each car reporting its pair's
-    // other car twice a second
+    // other car twice a second, on their second lap (the opening lap is ghosted: race control drops its contacts)
     const n = 20;
     const at = slot;
     let nowMs = at.startsMs - 60_000;
@@ -449,7 +449,7 @@ async function main() {
       nowMs = t;
       for (let i = 0; i < n; i++) {
         const z = 2000 + 40 * Math.floor(i / 2) + 4 * (i % 2) + 40 * ((t - lightsOut) / 1000);
-        const p = { peerId: `peer_s${i}`, driverCode: 'CAR', teamColorHex: '#112233', name: `Car ${i}`, vehicle: start.vehicle, timestampMs: t, seq: k++, pos: [0, 0, z], quat: [0, 0, 0, 1], linVel: [0, 0, i % 2 === 0 ? 46 : 40], angVel: [0, 0, 0], steerAngle: 0, wheelRPMs: [1, 1, 1, 1], throttle: 1, brake: 0, trackS: z % 3000, speedKmh: 144, race: { id: start.id, dist: z, fin: null, best: null } };
+        const p = { peerId: `peer_s${i}`, driverCode: 'CAR', teamColorHex: '#112233', name: `Car ${i}`, vehicle: start.vehicle, timestampMs: t, seq: k++, pos: [0, 0, z], quat: [0, 0, 0, 1], linVel: [0, 0, i % 2 === 0 ? 46 : 40], angVel: [0, 0, 0], steerAngle: 0, wheelRPMs: [1, 1, 1, 1], throttle: 1, brake: 0, trackS: z % 3000, speedKmh: 144, race: { id: start.id, dist: 3000 + z, fin: null, best: null } };
         await server.webSocketMessage(cars[i], encodeState(p as unknown as StatePacketFields, stateInfoJson(p as unknown as StatePacketFields)));
         // Each car on a phase of its own, as real players are: a report in most ticks
         if ((t - lightsOut + 50 * i) % 500 === 0) await server.webSocketMessage(cars[i], JSON.stringify({ ctl: { type: 'contact', id: start.id, other: `peer_s${i ^ 1}`, t, closing: 6 }, from: `peer_s${i}` }));
