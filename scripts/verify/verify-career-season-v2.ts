@@ -422,6 +422,13 @@ const row = (code: string, isPlayer: boolean, lap: number, lastLapMs: number | n
   // A restart: a new tally starts from nothing
   const restart = new RoundTally();
   check("a restart's tally starts over", restart.lapsLed === 0 && restart.lapsDone === 0 && restart.result(undefined, { strikes: [], offs: [] }).incidents === 0);
+  // A status of the race before a restart, seen after the tally started over, is put back by the lights
+  const stale = new RoundTally();
+  stale.observe(status("racing", 4, 1, [row("", true, 4, 90000)]), "full", laps);
+  stale.observe(status("lights", 1, 3, [row("", true, 1, null)]), "full", laps);
+  stale.observe(status("racing", 1, 1, [row("", true, 1, null)]), "full", laps);
+  stale.observe(status("racing", 2, 1, [row("", true, 2, 90000)]), "full", laps);
+  check("the lights put a stale race's laps back: lap 1 of the new race is counted", stale.lapsLed === 1 && stale.lapsDone === 1, `${stale.lapsLed} led, ${stale.lapsDone} done`);
   // A DNF: no place for the lap not finished
   const dnf = new RoundTally();
   dnf.observe(status("racing", 1, 1, [row("", true, 1, null)]), "full", laps);

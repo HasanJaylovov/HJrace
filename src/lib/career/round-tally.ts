@@ -124,7 +124,16 @@ export class RoundTally {
 
   /** One race status as the page has it, and the realism level in force now */
   observe(race: RaceStatus, realism: SimRealism, totalLaps: number): void {
-    if (race.phase === "lights") return;
+    // At the lights nothing is counted yet: a status of the race before a restart, seen after the tally started over,
+    // leaves nothing behind (the realism level noted so far stays, as in `restartedFrom`)
+    if (race.phase === "lights") {
+      this.lastLap = 0;
+      this.lapsLedCount = 0;
+      this.endPlaces.length = 0;
+      this.flagSeen = false;
+      this.cars.clear();
+      return;
+    }
     if (!this.flagSeen) this.noteRealism(realism);
     // A lap is led when the player is in front as it ends: at each new lap, and at the flag for the last one
     if (race.phase === "racing" && race.lap > this.lastLap) {
