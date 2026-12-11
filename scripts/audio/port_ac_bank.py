@@ -1269,6 +1269,28 @@ def make_seamless_loop(raw_x: np.ndarray, loop_s: float = LOOP_S, xfade_s: float
     return z
 
 
+def max_loop_s_of(section: dict[str, Any], whole: bool, where: str) -> float:
+    """A section's `maxLoopS` (0: none): the longest a recording it loops whole is kept (whole_loop). It qualifies
+    `wholeLoops`, so a section that sets it on a car without whole loops is refused"""
+    max_loop_s = float(section.get("maxLoopS", 0.0))
+    if max_loop_s < 0.0 or (max_loop_s > 0.0 and not whole):
+        raise ValueError(f"{where}.maxLoopS: a positive length, for a car whose engine has `wholeLoops`")
+    return max_loop_s
+
+
+def whole_loop(x: np.ndarray, max_loop_s: float = 0.0) -> np.ndarray:
+    """
+    A recording looped whole (`wholeLoops`), as the bank loops it: no window, no crossfade. With `maxLoopS`, one longer
+    than that is looped seamlessly at that length instead (its steadiest window, the XFADE_S phase-aligned crossfade),
+    for a long recording whose every second sounds alike. One option, set on the section whose loops it caps:
+    `engineFromBank` for the engine's (the Porsche 911 RSR's, 10 s), a `transmission` for its own (the MTRacing 496R's
+    172 s on-load whine, 60 s, its engine's whole recordings, one of them 60.1 s, left whole)
+    """
+    if max_loop_s > 0.0 and len(x) > max_loop_s * RATE:
+        return make_seamless_loop(ensure_2d(x), max_loop_s, XFADE_S, RATE)
+    return ensure_2d(x).copy()
+
+
 def scale_under_peak(x: np.ndarray, target_rms: float, peak_ceiling: float = 0.92) -> np.ndarray:
     """Scaled to target_rms, or lower where that would put its peaks over peak_ceiling: nothing saturated"""
     cur, pk = rms(x), float(np.max(np.abs(x))) if len(x) else 0.0
@@ -1880,10 +1902,9 @@ def port_engine_from_bank(
     # `wholeLoops`: each recording looped whole, as the bank loops it, instead of a LOOP_S window cut from it and
     # crossfaded (a recording shorter than the window, a limiter's bounce, was tiled with crossfades that smear its beat)
     whole = bool(spec.get("wholeLoops"))
-    # `maxLoopS` (with `wholeLoops`): a recording longer than that looped seamlessly at that length (its steadiest
-    # window) instead of whole, as the transmission's `maxLoopS`: the Porsche 911 RSR's engine plays recordings of 37 to
-    # 155 s, which the runtime restarts from their top each time the revs enter their range
-    max_loop_s = float(spec.get("maxLoopS", 0.0))
+    # `maxLoopS` (whole_loop): the engine's whole loops held to that length; the Porsche 911 RSR's engine plays
+    # recordings of 37 to 155 s, which the runtime restarts from their top each time the revs enter their range
+    max_loop_s = max_loop_s_of(spec, whole, "engineFromBank")
     manifest["throttleGain"] = {}
     manifest["throttleCurve"] = {}
     manifest["flatEngine"] = True
@@ -1928,11 +1949,9 @@ def port_engine_from_bank(
                 elif spec.get("foldStereo"):
                     raw_x = fold_stereo(raw_x)
                 used_samples.add(f"{view}:{sname}")
-                if whole and max_loop_s > 0.0 and len(raw_x) > max_loop_s * RATE:
-                    loop = make_seamless_loop(ensure_2d(raw_x), max_loop_s, XFADE_S, RATE)
-                elif whole:
-                    # `wholeLoops`: the recording whole, as the bank loops it: no window, no crossfade
-                    loop = ensure_2d(raw_x).copy()
+                if whole:
+                    # `wholeLoops`: the recording whole, as the bank loops it: no window, no crossfade (`maxLoopS`)
+                    loop = whole_loop(raw_x, max_loop_s)
                 else:
                     # The loop from the opening seconds after the start offset (BANK_LOOP_FROM_S); its level the whole
                     # recording's, as FMOD loops all of it
@@ -2562,6 +2581,9 @@ def port_events_from_bank(
         rpm_max = float(pinfo[rpm_name]["max"]) if rpm_name else 0.0
         held = {n: float(AUTO_HELD.get(n, p["min"])) for n, p in pinfo.items()}
         held.update(tr.get("fixed", {}))
+        # `maxLoopS` (whole_loop): its whole loops held to that length; the 496R's on-load whine is 172 s, every 10 s of
+        # it within 0.1 dB and 1 dB per octave of the first, and alone over the bank's size budget whole
+        max_loop_s = max_loop_s_of(tr, whole, "transmission")
         recs = [r for r in event_sheet_instruments(tables, ev_guid) if r["wav"] is not None and r["wav"] in tables.wav_index and r["loop"] != 0]
         if not recs:
             raise ValueError(f"{tr['event']}: no looping recording")
@@ -2614,14 +2636,7 @@ def port_events_from_bank(
             values_ref = {**held, speed: s_ref, "throttle": t_ref, **({rpm_name: x_ref} if rpm_name else {})}
             sname, raw = (bank.get_whole_loop if whole else bank.get)(int(tables.wav_index[rec["wav"]]))
             used_samples.add(f"trans:{sname}")
-            # `maxLoopS`: a whole recording longer than that looped seamlessly at that length instead, for a steady one
-            # whose every second sounds alike (the 496R's 172 s whine: within 0.1 dB and 1 dB per octave over each 10 s
-            # of it, and alone over the bank's size budget whole)
-            max_loop_s = float(tr.get("maxLoopS", 0.0))
-            if whole and max_loop_s > 0.0 and len(raw) > max_loop_s * RATE:
-                loop = make_seamless_loop(raw, max_loop_s, XFADE_S, RATE)
-            else:
-                loop = ensure_2d(raw).copy() if whole else make_seamless_loop(raw, LOOP_S, XFADE_S, RATE)
+            loop = whole_loop(raw, max_loop_s) if whole else make_seamless_loop(raw, LOOP_S, XFADE_S, RATE)
             native = rms(raw)
             stages = chain_effects(tables, rec["chain"], values_ref) if track_fx else []
             # `liveEq`: its three-band EQs left to the player, which runs them after the pitch change as the runtime does
