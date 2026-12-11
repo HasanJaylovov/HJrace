@@ -3,7 +3,9 @@
  * verify suite all place them the same way.
  *
  * The overlay has two clusters along the bottom: steering on the left and the pedals with the driving buttons over them
- * on the right. With tilt steering, the brake goes on the left and the throttle on the right. Three Settings move them
+ * on the right. With tilt steering, the brake goes on the left and the throttle on the right. A manual gearbox with the
+ * slider or the wheel splits its shift buttons between the thumbs: Shift down over the steering, Shift up at the inner
+ * end of the row over the pedals, clear of the throttle (discussion #396). Three Settings move them
  * (Controls > Touch): a size (TOUCH_SIZE_MIN..TOUCH_SIZE_MAX) that scales both clusters from their bottom corners, a
  * distance from the edge and a height. The last two are shares of the room the clusters have, so their whole range
  * is usable on any screen and never runs a cluster into the other one or into the HUD.
@@ -87,6 +89,12 @@ export interface TouchMetrics {
   rowMax: number;
   /** Gap from the pedals (or a split pedal) up to the driving buttons */
   clusterGap: number;
+  /**
+   * The same gap where a manual gearbox splits its shift buttons between the thumbs (slider or wheel steering): from the
+   * pedals up to their row, and from the steering up to Shift down. Twice a phone's cluster gap, so a thumb pressed to
+   * the top of the throttle (full travel) stays off the row; a tablet's, with its taller pedals, a little more.
+   */
+  thumbGap: number;
   /** Gap from the steering slider up to the fallback tilt note */
   steerGap: number;
   /** Tilt steering's readout along the bottom edge */
@@ -127,6 +135,7 @@ export function touchMetrics(width: number, height: number): TouchMetrics {
     buttonGap: 8,
     rowMax: narrowPortrait ? 3 : Infinity,
     clusterGap: phone ? 8 : 12,
+    thumbGap: phone ? 16 : 20,
     steerGap: 8,
     meterW: Math.min(width * 0.36, 168),
   };
@@ -222,6 +231,13 @@ export interface TouchClusters {
   right: ClusterItem[];
   /** Tilt steering's readout or note, centred along the bottom; it neither scales nor moves */
   centre: { w: number; bottom: number; h: number } | null;
+  /**
+   * Where a part the player placed in the layout editor is measured from, for a part whose default spot has moved
+   * since: its old spot and the side it grew from. A manual gearbox's shift buttons and the row beside them left the
+   * throttle (discussion #396), and a placement saved against the old spots stays exactly where it was. Without an
+   * entry a part is measured from where the control sits by default.
+   */
+  partHomes?: Partial<Record<TouchPartId, { side: "left" | "right"; item: ClusterItem }>>;
 }
 
 export interface TouchLayoutOptions {
@@ -265,25 +281,25 @@ export function touchClusters(m: TouchMetrics, o: TouchLayoutOptions): TouchClus
   const minScale = TOUCH_TARGET_MIN / m.button;
   const step = m.button + m.buttonGap;
   const rightRows = touchButtonRows(m, o.slots, Boolean(o.stack));
+  /** The right cluster's driving buttons' row at `y` (and `xK` / `yK`), with the buttons it holds; null with none */
+  const rightRow = (y: number, at: { xK?: number; yK?: number }): ClusterItem | null => {
+    const row = buttonRow(m, rightRows);
+    if (!row) return null;
+    const ids = o.slots.rightIds;
+    const block: TouchButtonBlock =
+      o.stack && o.slots.rightTop > 0
+        ? { rows: [ids.filter((id) => !onTopRow(id)), ids.filter(onTopRow)], wrap: Infinity, size: m.button, gap: m.buttonGap }
+        : { rows: [ids], wrap: Math.max(...rightRows), size: m.button, gap: m.buttonGap };
+    return { id: "buttons", x: 0, y, ...at, ...row, minScale, block };
+  };
   const stackRight = (base: ClusterItem, shifts: ("shiftUp" | "shiftDown")[]): ClusterItem[] => {
     const out: ClusterItem[] = [base];
     const y0 = base.h + m.clusterGap;
     shifts.forEach((id, i) => {
       out.push({ id, x: 0, y: y0, xK: i * step, w: m.button, h: m.button, minScale });
     });
-    const row = buttonRow(m, rightRows);
-    if (row) {
-      const ids = o.slots.rightIds;
-      const block: TouchButtonBlock =
-        o.stack && o.slots.rightTop > 0
-          ? { rows: [ids.filter((id) => !onTopRow(id)), ids.filter(onTopRow)], wrap: Infinity, size: m.button, gap: m.buttonGap }
-          : { rows: [ids], wrap: Math.max(...rightRows), size: m.button, gap: m.buttonGap };
-      if (shifts.length > 0 && m.narrowPortrait) {
-        out.push({ id: "buttons", x: 0, y: y0, yK: step, ...row, minScale, block });
-      } else {
-        out.push({ id: "buttons", x: 0, y: y0, xK: shifts.length * step, ...row, minScale, block });
-      }
-    }
+    const row = rightRow(y0, shifts.length > 0 && m.narrowPortrait ? { yK: step } : { xK: shifts.length * step });
+    if (row) out.push(row);
     return out;
   };
 
@@ -312,14 +328,55 @@ export function touchClusters(m: TouchMetrics, o: TouchLayoutOptions): TouchClus
       ? { id: "steer", x: 0, y: 0, w: m.wheelSize, h: m.wheelSize }
       : { id: "steer", x: 0, y: 0, w: m.padW, h: m.padH };
   const pairGap = buttons ? m.holdGap : m.pedalGap;
+  const pedals: ClusterItem = { id: "pedals", x: 0, y: 0, w: 2 * pedalW + pairGap, h: pedalH };
+  const note = (y: number, yK = 0): ClusterItem => ({ id: "note", x: 0, y, yK, w: TOUCH_NOTE_MIN, h: NOTE_H, minScale: 1 });
   const rightShifts: ("shiftUp" | "shiftDown")[] = [];
   if (o.slots.shiftUp) rightShifts.push("shiftUp");
   if (o.slots.shiftDown) rightShifts.push("shiftDown");
-  return {
-    left: o.tiltNote ? [steer, { id: "note", x: 0, y: steer.h + m.steerGap, w: TOUCH_NOTE_MIN, h: NOTE_H, minScale: 1 }] : [steer],
-    right: stackRight({ id: "pedals", x: 0, y: 0, w: 2 * pedalW + pairGap, h: pedalH }, rightShifts),
-    centre: null,
-  };
+  // Both shift buttons over the pedals, Shift up over the throttle: the buttons layout's (the left thumb is busy on
+  // the steering buttons), and every layout's before discussion #396
+  const overPedals = stackRight(pedals, rightShifts);
+  if (buttons || !o.slots.shiftUp || !o.slots.shiftDown) {
+    return { left: o.tiltNote ? [steer, note(steer.h + m.steerGap)] : [steer], right: overPedals, centre: null };
+  }
+  // A manual gearbox with the slider or the wheel: each shift button at the inner end of its thumb's controls, like a
+  // paddle either side of the wheel, out in the thumb's easy reach rather than tucked in by its root. Shift down over
+  // the steering for the left thumb (a downshift comes under braking, the wheel nearly straight): over the wheel's
+  // inner end, and over a slider no further in than that, so a tablet's long slider keeps it in the thumb's reach
+  // rather than out at the middle of the screen. Shift up at the row's inner end for the right thumb (an upshift comes
+  // on the way out of a corner, still steering), never nearer the edge than the pedals' inner end, so never over the
+  // throttle or the brake whatever the car's row. Both a thumb's gap off the controls under them. A narrow portrait
+  // phone's row wraps three to a row, a row up as before, and Shift up joins it at its inner end. Stacked (overtake
+  // and the headlamp over the rest), Shift up keeps the one row's spot, as every control but the row does
+  const gap = m.thumbGap;
+  const row = rightRow(pedals.h + gap, { yK: m.narrowPortrait ? step : 0 });
+  const perRow = Math.min(o.slots.right, m.rowMax);
+  const right: ClusterItem[] = [pedals];
+  if (row) right.push(row);
+  // The pedals read the finger's height, so a thumb pressing either one fully rests at its top edge: Shift up is never
+  // over either pedal there. Beside the row it starts a button gap in from the brake's inner edge however short the
+  // row; a narrow portrait phone has no room beside the pedals, so there it goes up to the row's bottom line, at its
+  // inner end, a whole button clear of the pedals
+  const inner = m.narrowPortrait ? Math.max(perRow * step, pedals.w - m.button) : Math.max(perRow * step, pedals.w + m.buttonGap);
+  right.push({ id: "shiftUp", x: 0, y: pedals.h + gap, xK: inner, yK: m.narrowPortrait ? step : 0, w: m.button, h: m.button, minScale });
+  const downX = Math.min(steer.w, m.wheelSize) - m.button;
+  const left: ClusterItem[] = [steer, { id: "shiftDown", x: downX, y: steer.h + gap, w: m.button, h: m.button, minScale }];
+  // Tilt asked for but refused or missing: its note beside the steering, on its inner side, where Shift down leaves
+  // the room over it too short for the note on a short phone; a narrow portrait phone has the height but not the width,
+  // and stacks it over Shift down's row, a gap clear of it at any size
+  if (o.tiltNote) {
+    left.push(
+      m.narrowPortrait
+        ? note(steer.h + gap, m.button + m.steerGap)
+        : { id: "note", x: steer.w, xK: m.steerGap, y: (steer.h - NOTE_H) / 2, w: TOUCH_NOTE_MIN, h: NOTE_H, minScale: 1 },
+    );
+  }
+  const partHomes: TouchClusters["partHomes"] = {};
+  for (const item of overPedals) {
+    const id = touchPartOf(item.id, "right");
+    if (id === "shiftUp" || id === "shiftDown" || id === "buttons") partHomes[id] = { side: "right", item };
+  }
+  return { left, right, centre: null, partHomes };
 }
 
 /**
@@ -637,15 +694,23 @@ interface Group {
   items: ClusterItem[];
 }
 
+/**
+ * A driving button on its own, placed by the corner of the row `row` that holds it (null if it doesn't): the same
+ * stacked or not and whichever buttons are up, so a button the player put somewhere stays there
+ */
+function buttonGroup(side: "left" | "right", row: ClusterItem, id: TouchButtonId): Group | null {
+  const block = row.block;
+  if (!block?.rows.some((r) => r.includes(id))) return null;
+  return { side, items: [{ id, x: row.x, y: row.y, xK: row.xK, yK: row.yK, w: block.size, h: block.size, minScale: row.minScale }] };
+}
+
+/** The controls a part is drawn as, where the controls sit by default */
 function groupOf(clusters: TouchClusters, id: TouchPartId): Group | null {
   if (isTouchButtonId(id)) {
-    // A driving button on its own: placed by the row's own corner, which is the same stacked or not and whichever
-    // buttons are up, so a button the player put somewhere stays there
     for (const side of ["left", "right"] as const) {
       const row = clusters[side].find((it) => it.block?.rows.some((r) => r.includes(id)));
-      const block = row?.block;
-      if (!row || !block) continue;
-      return { side, items: [{ id, x: row.x, y: row.y, xK: row.xK, yK: row.yK, w: block.size, h: block.size, minScale: row.minScale }] };
+      const g = row ? buttonGroup(side, row, id) : null;
+      if (g) return g;
     }
     return null;
   }
@@ -656,6 +721,21 @@ function groupOf(clusters: TouchClusters, id: TouchPartId): Group | null {
   return null;
 }
 
+/**
+ * What a placed part is measured from: its old spot where it has moved since (`partHomes`), or its default one. A
+ * driving button on its own goes by its row's corner, so by the row's old spot where the row has one
+ */
+function homeGroupOf(clusters: TouchClusters, id: TouchPartId): Group | null {
+  const home = clusters.partHomes?.[id];
+  if (home) return { side: home.side, items: [home.item] };
+  const row = clusters.partHomes?.buttons;
+  if (row && isTouchButtonId(id)) {
+    const g = buttonGroup(row.side, row.item, id);
+    if (g) return g;
+  }
+  return groupOf(clusters, id);
+}
+
 /** Where a group's corner (bottom, on its side) sits at 100 %, at the edges and at the bottom */
 function homeCorner(g: Group, f: Frame): { x: number; y: number } {
   const first = g.items[0];
@@ -664,17 +744,22 @@ function homeCorner(g: Group, f: Frame): { x: number; y: number } {
   return { x: g.side === "left" ? TOUCH_EDGE + ox : f.W - TOUCH_EDGE - ox, y: f.H - TOUCH_EDGE - oy };
 }
 
+/** A control's offset in its cluster at scale `k`, as `place` works it out (its `xK` / `yK` at its own least) */
+function offsetAt(it: ClusterItem, k: number): { x: number; y: number } {
+  const own = Math.max(k, it.minScale ?? 0);
+  return { x: k * it.x + own * (it.xK ?? 0), y: k * it.y + own * (it.yK ?? 0) };
+}
+
 /** A group drawn at scale `k` from its corner, each control at that scale or its own least, as `place` draws them */
 function placeGroup(g: Group, k: number, corner: { x: number; y: number }): PlacedItem[] {
-  const first = g.items[0];
-  const fOx = first.x + (first.xK ?? 0);
-  const fOy = first.y + (first.yK ?? 0);
+  const first = offsetAt(g.items[0], k);
   return g.items.map((it) => {
     const s = Math.max(k, it.minScale ?? 0);
     const w = s * it.w;
     const h = s * it.h;
-    const dx = k * (it.x + (it.xK ?? 0) - fOx);
-    const dy = k * (it.y + (it.yK ?? 0) - fOy);
+    const at = offsetAt(it, k);
+    const dx = at.x - first.x;
+    const dy = at.y - first.y;
     const x = g.side === "left" ? corner.x + dx : corner.x - dx - w;
     return { id: it.id, side: g.side, box: { x, y: corner.y - dy - h, w, h }, scale: s };
   });
@@ -728,9 +813,9 @@ function fitPart(g: Group, wide: Group, f: Frame, part: TouchPart): { corner: { 
  */
 export function clampTouchPart(ctx: TouchPartsContext, id: TouchPartId, part: TouchPart): TouchPart {
   const p = cleanTouchPart(part) ?? { x: 0, y: 0, scale: 1 };
-  const g = groupOf(ctx.clusters, id) ?? groupOf(ctx.widest, id);
+  const g = homeGroupOf(ctx.clusters, id) ?? homeGroupOf(ctx.widest, id);
   if (!g) return p;
-  const { corner, k } = fitPart(g, groupOf(ctx.widest, id) ?? g, ctx.frame, p);
+  const { corner, k } = fitPart(g, homeGroupOf(ctx.widest, id) ?? g, ctx.frame, p);
   const home = homeCorner(g, ctx.frame);
   return cleanTouchPart({ x: ((corner.x - home.x) / ctx.frame.W) * 100, y: ((corner.y - home.y) / ctx.frame.H) * 100, scale: k }) ?? p;
 }
@@ -747,31 +832,34 @@ export function placeTouchParts(
 ): TouchFit {
   if (!parts) return fit;
   const legacyShifts = options?.legacyShifts ?? true;
-  // Pre-split saves (v absent) moved shift buttons under "gearButtons" (left) or "buttons" (right)
-  const savedPart = (id: TouchPartId, g: Group): TouchPart | undefined =>
+  // Pre-split saves (v absent) moved shift buttons under "gearButtons" (left) or "buttons" (right): the side they were
+  // measured from, which for a shift button that has moved since is its old one (`partHomes`)
+  const savedPart = (id: TouchPartId, home: Group): TouchPart | undefined =>
     parts[id] ??
     (legacyShifts
-      ? id === "shiftDown" && g.side === "left"
+      ? id === "shiftDown" && home.side === "left"
         ? parts.gearButtons
-        : (id === "shiftUp" || id === "shiftDown") && g.side === "right"
+        : (id === "shiftUp" || id === "shiftDown") && home.side === "right"
           ? parts.buttons
           : undefined
       : undefined);
   const ids = TOUCH_PART_IDS.filter((id) => {
-    const g = groupOf(ctx.clusters, id);
-    return g && savedPart(id, g);
+    const home = homeGroupOf(ctx.clusters, id);
+    return home && savedPart(id, home);
   });
   if (!ids.length) return fit;
   const items = fit.items.slice();
   for (const id of ids) {
-    const g = groupOf(ctx.clusters, id)!;
-    const p = cleanTouchPart(savedPart(id, g)) ?? { x: 0, y: 0, scale: 1 };
-    const { corner, k } = fitPart(g, groupOf(ctx.widest, id) ?? g, ctx.frame, p);
-    for (const placed of placeGroup(g, k, corner)) {
-      const i = items.findIndex((it) => it.id === placed.id && it.side === placed.side);
-      if (i >= 0) items[i] = placed;
+    const home = homeGroupOf(ctx.clusters, id)!;
+    const side = (groupOf(ctx.clusters, id) ?? home).side;
+    const p = cleanTouchPart(savedPart(id, home)) ?? { x: 0, y: 0, scale: 1 };
+    const { corner, k } = fitPart(home, homeGroupOf(ctx.widest, id) ?? home, ctx.frame, p);
+    // Drawn as the overlay finds it, on the side it sits by default, wherever the part is measured from
+    for (const placed of placeGroup(home, k, corner)) {
+      const i = items.findIndex((it) => it.id === placed.id && it.side === side);
+      if (i >= 0) items[i] = { ...placed, side };
       // A driving button placed on its own is an item of its own, after the rest
-      else if (isTouchButtonId(placed.id)) items.push(placed);
+      else if (isTouchButtonId(placed.id)) items.push({ ...placed, side });
     }
   }
   let noteMaxW = fit.noteMaxW;
@@ -788,10 +876,10 @@ export function placeTouchParts(
  * the controls do not show here.
  */
 export function touchPartFromFit(fit: TouchFit, ctx: TouchPartsContext, id: TouchPartId): TouchPart | null {
-  const g = groupOf(ctx.clusters, id);
-  if (!g) return null;
-  const first = g.items[0];
-  const it = fit.items.find((p) => p.id === first.id && p.side === g.side);
+  const shown = groupOf(ctx.clusters, id);
+  const g = homeGroupOf(ctx.clusters, id);
+  if (!shown || !g) return null;
+  const it = fit.items.find((p) => p.id === shown.items[0].id && p.side === shown.side);
   if (!it) return null;
   const home = homeCorner(g, ctx.frame);
   const corner = { x: g.side === "left" ? it.box.x : it.box.x + it.box.w, y: it.box.y + it.box.h };
@@ -838,7 +926,8 @@ export function touchButtonItems(shown: TouchFit, clusters: TouchClusters, up: R
 /** A driving button's part from where it is drawn (the editor's first touch of one still in its row): it does not jump */
 export function touchButtonPart(ctx: TouchPartsContext, item: PlacedItem): TouchPart | null {
   if (!isTouchButtonId(item.id)) return null;
-  const g = groupOf(ctx.clusters, item.id);
+  // (measured from the home placeTouchParts reads it against: the row's old spot where the row has moved)
+  const g = homeGroupOf(ctx.clusters, item.id);
   if (!g) return null;
   const home = homeCorner(g, ctx.frame);
   const corner = { x: g.side === "left" ? item.box.x : item.box.x + item.box.w, y: item.box.y + item.box.h };
@@ -867,7 +956,10 @@ export function touchPartBoxes(fit: TouchFit): Partial<Record<TouchPartId, Box>>
   return out;
 }
 
-/** Which side of the screen a part grows from: its corner is the bottom one on that side */
+/**
+ * Which side of the screen a part grows from: its corner is the bottom one on that side. A part measured from an old
+ * spot (`partHomes`) grows from that spot's side, wherever it sits by default.
+ */
 export function touchPartSide(clusters: TouchClusters, id: TouchPartId): "left" | "right" | null {
-  return groupOf(clusters, id)?.side ?? null;
+  return homeGroupOf(clusters, id)?.side ?? null;
 }
