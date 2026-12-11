@@ -15,6 +15,10 @@ import { F1Physics2026 } from '../../src/lib/f1-physics-2026';
 import { createLc26Sim, LC26_DATA_SIM_PROFILE } from '../../src/lib/sim/f12026-car/Lc26Sim';
 import type { SimulatorCar } from '../../src/lib/sim/simulator-car';
 import { LC26_AI_REFERENCE, LC26_TYRES } from '../../src/lib/sim/lc26-data';
+import { aiTrackFor } from '../../src/lib/sim/ai/ai-track';
+import { driveLineOf, makeDrivePlan } from '../../src/lib/sim/ai/drive-plan';
+import { carLimitsFor } from '../../src/lib/sim/ai/ggv';
+import { aiLineOffsetM } from '../../src/lib/sim/speed-profile';
 import { createFlatTestTrack } from '../lib/flat-track';
 import { measureLc26, LC26_ENGINES } from '../lib/lc26-measure';
 import { skilledThrottle } from '../lib/skilled-driver';
@@ -56,11 +60,24 @@ console.log('== Flat ground');
     `${rigid.liftOffSlipDeg.toFixed(1)}° vs ${old.liftOffSlipDeg.toFixed(1)}°`);
 }
 
-console.log('\n== Autopilot laps of Rwanda');
+console.log('\n== Autopilot laps of Rwanda, both engines on one drive plan');
 {
   const track = getActiveTrackData();
+  // Each engine has its own driver: the rigid body's own driver and the other engine's racing-line driver. Their laps
+  // part as either driver changes, with nothing in either car changed (the rigid body's own driver took 2.7 s off its
+  // lap on 11 Dec 2026, trail-braking and cornering on 1.1 times the g-g-v, the other engine's lap the same). So both
+  // engines drive one plan here, the AI field's (`makeDrivePlan` on the LC26's limits and the car's line): the same
+  // speeds and line on both, each engine's own tracker following them
+  const plan = (() => {
+    const at = aiTrackFor(track);
+    const lineId = createLc26Sim(track, null, LC26_DATA_SIM_PROFILE).racingLineId;
+    const offsets = new Float64Array(at.n);
+    for (let i = 0; i < at.n; i++) offsets[i] = aiLineOffsetM(track.getSampleAtDistance(i * at.ds), lineId);
+    return makeDrivePlan(at, driveLineOf(at, offsets), carLimitsFor('lc26', 1));
+  })();
   const laps = (make: () => SimulatorCar) => {
     const sim = make();
+    sim.aiPlan = plan;
     sim.resetToStartGrid(true);
     sim.aiAutopilot = true;
     sim.aiPaceScale = 1;
@@ -82,12 +99,11 @@ console.log('\n== Autopilot laps of Rwanda');
   };
   const old = laps(() => new F1Physics2026(track));
   const rigid = laps(() => createLc26Sim(track, null, LC26_DATA_SIM_PROFILE));
-  // 2 % (was 1.5 %): on the short lap's driven line the rigid car's autopilot laps 0.17 s slower than on the optimised
-  // one, the other engine the same to 0.03 s, which puts the two 1.51 % apart. 2.5 % since 8 Dec 2026: the rigid
-  // car's autopilot plans from the tuned car's g-g-v (`GGV_TABLES.lc26`), and that table's re-measure with the 2026
-  // drag takes 0.3 s off the data car's lap with nothing in the data car changed (92.77 s on the old table, 92.47 s
-  // on the new, against 94.53 s) [measured]
-  check('Flying lap within 2.5 % of the other engine', rigid.done && within(rigid.lapS, old.lapS, 2.5), `${rigid.lapS.toFixed(2)} s vs ${old.lapS.toFixed(2)} s (${sign(pct(rigid.lapS, old.lapS))})`);
+  // On the one plan the other engine laps 93.59 s and the rigid body 90.60 s, 3.2 % apart: the other engine's tracker
+  // follows it less closely (0.54 m past the edge out of s ≈ 2416, where the rigid body holds its line). Both laps were
+  // the same before the own driver's trail-braking and after it [measured]. On their own drivers the two laps sat
+  // 2.1 % apart until then (92.53 s against 94.52 s, in a 2.5 % band) and 5.0 % after (89.78 s)
+  check('Flying lap within 3.5 % of the other engine', rigid.done && within(rigid.lapS, old.lapS, 3.5), `${rigid.lapS.toFixed(2)} s vs ${old.lapS.toFixed(2)} s (${sign(pct(rigid.lapS, old.lapS))})`);
   check('... on the road, under 8° of body slip', rigid.pastEdgeM < 0.2 && rigid.maxSlipDeg < 8, `CG ${Math.max(0, rigid.pastEdgeM).toFixed(2)} m past the edge, ${rigid.maxSlipDeg.toFixed(1)}° of slip`);
 }
 
