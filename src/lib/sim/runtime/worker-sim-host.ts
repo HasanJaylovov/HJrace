@@ -18,12 +18,17 @@ export interface WorkerTransport extends SimTransport {
  */
 export const SIM_WORKER_START_TIMEOUT_MS = 20_000;
 
+/** How long a closed worker is kept for its wheel stop to run when it does not answer (ms) */
+const DISPOSE_STOP_WAIT_MS = 250;
+
 /** `startTimeoutMs`: `SIM_WORKER_START_TIMEOUT_MS` but for the checks */
 export function startSimWorker(opts: { startTimeoutMs?: number } = {}): WorkerTransport {
   // The bundler finds the worker's code by this exact `new Worker(new URL(...))` form and emits it as its own chunk
   const worker = new Worker(new URL("./sim-worker.ts", import.meta.url), { type: "module", name: "librecorsa-sim" });
   const listeners = new Set<(event: SimEvent) => void>();
   let failed: string | null = null;
+  /** dispose() was called: nothing more is sent but the wheel stop */
+  let closed = false;
   const waiting = new Map<number, { sentMs: number; done: (ms: number) => void; fail: (reason: unknown) => void }>();
   let nextId = 1;
   const deliver = (event: SimEvent) => {
@@ -86,7 +91,7 @@ export function startSimWorker(opts: { startTimeoutMs?: number } = {}): WorkerTr
       return failed;
     },
     post: (command: SimCommand) => {
-      if (failed !== null) return;
+      if (failed !== null || closed) return;
       try {
         // Handed-back pose arrays move to the worker instead of being copied
         const transfer = commandTransfer(command);
@@ -106,6 +111,7 @@ export function startSimWorker(opts: { startTimeoutMs?: number } = {}): WorkerTr
     ping: () =>
       new Promise<number>((done, fail) => {
         if (failed !== null) return fail(failed);
+        if (closed) return fail("The simulation worker was closed");
         const id = nextId++;
         waiting.set(id, { sentMs: performance.now(), done, fail });
         worker.postMessage({ type: "ping", id } satisfies SimCommand);
@@ -114,18 +120,38 @@ export function startSimWorker(opts: { startTimeoutMs?: number } = {}): WorkerTr
     dispose: () => {
       if (startTimer !== null) clearTimeout(startTimer);
       startTimer = null;
-      if (failed === null) {
-        try {
-          worker.postMessage({ type: "ffb", op: "emergencyStop" } satisfies SimCommand);
-          worker.postMessage({ type: "ffb", op: "hidDisconnect" } satisfies SimCommand);
-          if (shared) wakeWorker(shared);
-        } catch {
-          // Best-effort flush before termination
-        }
-      }
-      worker.terminate();
       listeners.clear();
       waiting.clear();
+      if (failed !== null || closed) {
+        worker.terminate();
+        closed = true;
+        return;
+      }
+      closed = true;
+      // A wheel driven from the worker keeps its last force unless the worker stops it: terminating at once would
+      // drop the stop unrun (a terminated worker runs none of its queued messages). The worker answers the ping
+      // after both commands, so it ends on that answer, or after DISPOSE_STOP_WAIT_MS if none comes
+      let ended = false;
+      const end = () => {
+        if (ended) return;
+        ended = true;
+        clearTimeout(timer);
+        worker.terminate();
+      };
+      const timer = setTimeout(end, DISPOSE_STOP_WAIT_MS);
+      try {
+        worker.postMessage({ type: "ffb", op: "emergencyStop" } satisfies SimCommand);
+        worker.postMessage({ type: "ffb", op: "hidDisconnect" } satisfies SimCommand);
+        const id = nextId++;
+        worker.onmessage = (e: MessageEvent<SimEvent>) => {
+          if (e.data.type === "pong" && e.data.id === id) end();
+        };
+        worker.onerror = end;
+        worker.postMessage({ type: "ping", id } satisfies SimCommand);
+        if (shared) wakeWorker(shared);
+      } catch {
+        end();
+      }
     },
   };
 }
