@@ -487,7 +487,7 @@
     "presetDrift": "Drift",
     "presetCalm": "Calm at speed",
     "fullLock": "full lock",
-    "presetDetail": "self-steer {selfSteer}, yaw damping {damping}, high-speed calm {calm}, front slip at {grip}% of peak, countersteer up to {cap}"
+    "presetDetail": "self-steer {selfSteer}, yaw damping {damping}, high-speed calm {calm}, front slip at {grip} % of peak, countersteer up to {cap}"
   },
   "support": {
     "donatePayPal": "Donate via PayPal",
