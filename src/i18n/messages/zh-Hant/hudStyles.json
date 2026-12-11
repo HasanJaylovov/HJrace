@@ -138,6 +138,7 @@
   "raceVision": {
     "classField": "全場",
     "classRoad": "市售車",
+    "classHypercar": "Hypercar",
     "classProto": "原型車",
     "classStock": "Stock",
     "classClassic": "經典",

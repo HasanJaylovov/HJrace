@@ -36,6 +36,7 @@ export function useLocalizedHome(data: HomeData): HomeData {
     const carClass: Record<CarClassId, string> = {
       f1: t("carClass.f1"),
       gt3: "GT",
+      hypercar: t("carClass.hypercar"),
       proto: t("carClass.proto"),
       stock: t("carClass.stock"),
       classic: t("carClass.classic"),

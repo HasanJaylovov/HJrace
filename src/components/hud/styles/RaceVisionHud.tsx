@@ -60,11 +60,12 @@ const lapTime = (ms: number | null | undefined) => {
   return s.startsWith("-") ? "--:--.---" : /^\d:/.test(s) ? `0${s}` : s;
 };
 
-type RaceVisionClass = "gt3" | "road" | "proto" | "stock" | "classic" | "formula";
+type RaceVisionClass = "gt3" | "road" | "hypercar" | "proto" | "stock" | "classic" | "formula";
 /** The class pill's word for each class tag: both single-seater classes read "Formula" */
 const RACE_VISION_CLASS: Readonly<Record<CarClassCode, RaceVisionClass>> = {
   openWheel: "formula",
   gt3: "gt3",
+  hypercar: "hypercar",
   proto: "proto",
   stock: "stock",
   classic: "classic",
@@ -87,6 +88,7 @@ function useRaceVisionWords() {
         field: tx("classField"),
         gt3: "GT",
         road: tx("classRoad"),
+        hypercar: tx("classHypercar"),
         proto: tx("classProto"),
         stock: tx("classStock"),
         classic: tx("classClassic"),

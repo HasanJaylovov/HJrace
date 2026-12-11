@@ -4,19 +4,19 @@
  */
 import type { VehicleModelId } from "@/types/f1";
 
-export type VehicleClassId = "f1" | "gt3" | "proto" | "stock" | "classic" | "road" | "fs";
+export type VehicleClassId = "f1" | "gt3" | "hypercar" | "proto" | "stock" | "classic" | "road" | "fs";
 
-export const VEHICLE_CLASS_IDS = ["f1", "gt3", "proto", "stock", "classic", "road", "fs"] as const satisfies readonly VehicleClassId[];
+export const VEHICLE_CLASS_IDS = ["f1", "gt3", "hypercar", "proto", "stock", "classic", "road", "fs"] as const satisfies readonly VehicleClassId[];
 
 export const isVehicleClassId = (v: unknown): v is VehicleClassId =>
   typeof v === "string" && (VEHICLE_CLASS_IDS as readonly string[]).includes(v);
 
 /** Palette token colour for each car class (matches src/components/ui/badges/class-colors.ts) */
-export type VehicleClassColor = "pink" | "cyan" | "purple" | "crimson" | "lemon" | "amber" | "green";
+export type VehicleClassColor = "pink" | "cyan" | "azure" | "purple" | "crimson" | "lemon" | "amber" | "green";
 
 export interface VehicleClassMeta {
   id: VehicleClassId;
-  /** Short tag for compact FL badges ("F1", "GT", "Proto", "Stock", "Classic", "Road", "FS") */
+  /** Short tag for compact FL badges ("F1", "GT", "Hypercar", "Proto", "Stock", "Classic", "Road", "FS") */
   short: string;
   /** Readable class label for filters and section headers */
   label: string;
@@ -26,6 +26,7 @@ export interface VehicleClassMeta {
 export const VEHICLE_CLASS_META: Readonly<Record<VehicleClassId, VehicleClassMeta>> = {
   f1: { id: "f1", short: "F1", label: "Open-wheel", color: "pink" },
   gt3: { id: "gt3", short: "GT", label: "GT", color: "cyan" },
+  hypercar: { id: "hypercar", short: "Hypercar", label: "Hypercar", color: "azure" },
   proto: { id: "proto", short: "Proto", label: "Prototypes", color: "purple" },
   stock: { id: "stock", short: "Stock", label: "Stock Car", color: "crimson" },
   classic: { id: "classic", short: "Classic", label: "Classic", color: "lemon" },
@@ -49,10 +50,10 @@ export const VEHICLE_CLASS_OF: Readonly<Record<VehicleModelId, VehicleClassId>> 
   "mtr-496r": "proto",
   "zonda-c12r": "proto",
   "ligier-jsp4": "proto",
-  "audi-r8-hit": "proto",
+  "audi-r8-hit": "hypercar",
   "oreca-07": "proto",
-  "vanwall-680": "proto",
-  "lc-lmdh": "proto",
+  "vanwall-680": "hypercar",
+  "lc-lmdh": "hypercar",
   "nissan-r33-jgtc": "classic",
   "nissan-r32-jtcc": "classic",
   "bmw-m1-procar": "classic",

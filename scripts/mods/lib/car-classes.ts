@@ -2,8 +2,8 @@
  * The game's car classes as the importers use them: each class's base vehicle model (what a car of that class drives on
  * when nothing else picks one) and the game car whose engine sound it borrows when it brings none. Both come from the
  * game's own lists (vehicle-class.ts `VEHICLE_CLASS_OF`, the vehicle models that take a physics file), so a class the
- * game gains has a base here as soon as one of its vehicle models takes a physics file, with nothing to add: the
- * Hypercar class takes the LC-LMDH the day the class is the LC-LMDH's. verify-mod-tools checks that every class has one.
+ * game gains has a base here as soon as one of its vehicle models takes a physics file, with nothing to add (the
+ * Hypercar class took the LC-LMDH that way). verify-mod-tools checks that every class has one.
  */
 import { BUILT_IN_CAR_IDS } from "../../../src/lib/cars/car-registry";
 import { isVehicleClassId, VEHICLE_CLASS_META, VEHICLE_CLASS_OF, type VehicleClassId } from "../../../src/lib/cars/vehicle-class";
@@ -16,8 +16,8 @@ export const PHYSICS_BASES: readonly VehicleModelId[] = VEHICLE_MODEL_IDS.filter
 
 /**
  * The bases a class takes first, in this order: the game's reference car of each kind. The 496R comes before the
- * LC-LMDH, so the prototypes keep the 496R and the LC-LMDH is the base of whichever class it is in (the Hypercar class,
- * once the game has it). Any other base of the class comes after these, in the game's order
+ * LC-LMDH, so the prototypes keep the 496R and the LC-LMDH is the base of whichever class it is in (the Hypercar
+ * class). Any other base of the class comes after these, in the game's order
  */
 const PREFERRED_BASES: readonly VehicleModelId[] = [
   "f12026-car",

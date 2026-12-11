@@ -223,7 +223,7 @@ One command builds the complete package:
 - **Class:** The class the car joins in the menus comes from what kind of car it is: its class, tags and name in `ui_car.json`, not its base model.
   - A street car is a road car.
   - An open-wheeler is open-wheel (a Formula Student car is Formula Student).
-  - A prototype is a prototype, and a Le Mans Hypercar, LMDh or GTP joins the Hypercar class once the game has one.
+  - A prototype is a prototype, and a Le Mans Hypercar, LMDh or GTP is a Hypercar.
   - A modern GT is a GT, and a GT from before 2000 is a classic.
   - Any other car takes its base's class.
 

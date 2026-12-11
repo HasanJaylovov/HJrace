@@ -479,6 +479,22 @@ async function main(): Promise<void> {
         JSON.stringify(tallied),
       );
 
+      // The LC-LMDH and the R8 Hypercar hold Hypercar records, the MTR 496R a prototype one: a car's records follow its
+      // class as the Worker reads it now, with nothing stored per class
+      const split = tallyRecordHolders([
+        { track_id: "spielberg", vehicle: "lc-lmdh", physics: shippingLapPhysicsVersion("lc-lmdh", "spielberg"), name_key: "delta", driver_name: "Delta", lap_time_ms: 84_000, drivers: 9 },
+        { track_id: "sebring", vehicle: "audi-r8-hit", physics: shippingLapPhysicsVersion("audi-r8-hit", "sebring"), name_key: "delta", driver_name: "Delta", lap_time_ms: 111_000, drivers: 6 },
+        { track_id: "valencia", vehicle: "mtr-496r", physics: shippingLapPhysicsVersion("mtr-496r", "valencia"), name_key: "eps", driver_name: "Eps", lap_time_ms: 122_000, drivers: 7 },
+      ]);
+      const splitGroups = groupBoardsByClass(split.byClass.hypercar?.[0]?.boards.concat(split.byClass.proto?.[0]?.boards ?? []));
+      check(
+        "tallyRecordHolders and groupBoardsByClass: LC-LMDH and R8 Hypercar records are Hypercar ones, the MTR 496R's a prototype one",
+        split.byClass.hypercar?.map((h) => `${h.nameKey}:${h.count}`).join(",") === "delta:2" &&
+          split.byClass.proto?.map((h) => `${h.nameKey}:${h.count}`).join(",") === "eps:1" &&
+          splitGroups.map((g) => `${g.classId}:${g.count}`).join(",") === "hypercar:2,proto:1",
+        JSON.stringify({ hypercar: split.byClass.hypercar, proto: split.byClass.proto }),
+      );
+
       const parsedHof = parseHallOfFame({
         ok: true,
         current: "2026-W48",

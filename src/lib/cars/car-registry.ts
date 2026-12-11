@@ -92,7 +92,7 @@ export type BuiltInCarId =
  * The kinds of car, one menu category each; a car's year groups it within its class. Class ids live only in code
  * and the menus' state (saved choices are `CarId`s, an online room's rule is `CarClassRule`), so they can be renamed.
  */
-export type CarClassId = "f1" | "gt3" | "proto" | "stock" | "classic" | "road" | "fs";
+export type CarClassId = "f1" | "gt3" | "hypercar" | "proto" | "stock" | "classic" | "road" | "fs";
 
 export interface CarClass {
   id: CarClassId;
@@ -632,6 +632,8 @@ export const CAR_CLASSES: readonly CarClass[] = [
   { id: "f1", get title() { return t("game.carClass.f1"); }, get sub() { return t("game.carClass.f1Detail"); }, color: "#CCFF00" },
   // GT: the GT3s and the GT4s race in one class, under the id `gt3` (saved choices and online rooms keep it)
   { id: "gt3", title: "GT", get sub() { return t("game.carClass.gt3Detail"); }, color: "#00E5FF" },
+  // Hypercar: the top class of prototypes (LMDh and LMH); the other prototypes stay Prototypes, under `proto`
+  { id: "hypercar", get title() { return t("game.carClass.hypercar"); }, get sub() { return t("game.carClass.hypercarDetail"); }, color: "#4DA6FF" },
   { id: "proto", get title() { return t("game.carClass.proto"); }, get sub() { return t("game.carClass.protoDetail"); }, color: "#B388FF" },
   { id: "stock", get title() { return t("game.carClass.stock"); }, get sub() { return t("game.carClass.stockDetail"); }, color: "#FF2A3C" },
   { id: "classic", get title() { return t("game.carClass.classic"); }, get sub() { return t("game.carClass.classicDetail"); }, color: "#FFD23F" },
@@ -1021,7 +1023,7 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
   },
   {
     id: "audi-r8-hit",
-    classId: "proto",
+    classId: "hypercar",
     title: "Audi R8 Hypercar",
     // A 2.1 L single-turbo five with a hybrid motor on its gearbox [spec ui_car.json, engine.ini, ers.ini]
     sub: "2025 · 2.1 L turbo five · hybrid · rear-wheel drive",
@@ -1067,7 +1069,7 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
   },
   {
     id: "vanwall-680",
-    classId: "proto",
+    classId: "hypercar",
     title: "Vanwall Vandervell 680",
     // The data names no engine, only its 680 hp [spec ui_car.json]
     sub: "2023 · 680 hp · rear-wheel drive",
@@ -1090,7 +1092,7 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
   },
   {
     id: "lc-lmdh",
-    classId: "proto",
+    classId: "hypercar",
     title: "LC-LMDH",
     sub: "LMDh prototype · twin-turbo V8 hybrid · rear-wheel drive",
     badge: "LC-LMDH",

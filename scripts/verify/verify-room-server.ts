@@ -445,17 +445,17 @@ async function main() {
         fullSettings.rules?.damage === 'full' &&
         fullSettings.qualifyingMinutes === 5,
     );
-    const classRules = (['f1', 'gt3', 'proto', 'stock', 'classic', 'road', 'fs'] as const).every(
+    const classRules = (['f1', 'gt3', 'hypercar', 'proto', 'stock', 'classic', 'road', 'fs'] as const).every(
       (c) => sanitizeLobbySettings({ carClass: c }).carClass === c && sanitizeStart({ ...startBase, carClass: c })?.carClass === c,
     );
     check(
       'every registry class survives the lobby and start sanitizers; an unknown one is any',
       classRules && sanitizeLobbySettings({ carClass: 'kart' }).carClass === 'any' && sanitizeStart({ ...startBase, carClass: 'kart' })?.carClass === 'any',
     );
-    const byClass = (['f1', 'gt3', 'proto', 'stock', 'classic', 'road', 'fs'] as const).map((c) => vehicleModelsFor(c));
+    const byClass = (['f1', 'gt3', 'hypercar', 'proto', 'stock', 'classic', 'road', 'fs'] as const).map((c) => vehicleModelsFor(c));
     check(
       'a class rule lets in that class only, and every model is in one class',
-      byClass.every((ids, i) => ids.length > 0 && ids.every((id) => vehicleModelSpec(id).classId === (['f1', 'gt3', 'proto', 'stock', 'classic', 'road', 'fs'] as const)[i])) &&
+      byClass.every((ids, i) => ids.length > 0 && ids.every((id) => vehicleModelSpec(id).classId === (['f1', 'gt3', 'hypercar', 'proto', 'stock', 'classic', 'road', 'fs'] as const)[i])) &&
         byClass.flat().length === vehicleModelsFor('any').length,
     );
     const pubSettings = sanitizeLobbySettings({ ...fullSettings, qualifyingMinutes: 10 }, 'public');
@@ -897,6 +897,9 @@ async function main() {
     check('F1 picked: the start stands', st(h) === 'standing');
     h.setLobbySettings({ carClass: 'proto' });
     check('prototypes picked: the start rolls', st(h) === 'rolling');
+    h.setLobbySettings({ carClass: 'f1' });
+    h.setLobbySettings({ carClass: 'hypercar' });
+    check('Hypercars picked: the start rolls', st(h) === 'rolling');
     h.setLobbySettings({ carClass: 'any' });
     check('"Any car": the start stays as it was', st(h) === 'rolling');
     h.setLobbySettings({ carClass: 'classic' });

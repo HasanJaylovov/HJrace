@@ -56,6 +56,7 @@
   "compounds.tyres.soft": "Screen-reader name of the drawn tyre compound symbol.",
   "carClass.openWheel": "Car class: single-seater racing cars with uncovered wheels (Formula cars).",
   "carClass.gt3": "Car class name for GT racing cars (GT3 and GT4). Usually kept as GT.",
+  "carClass.hypercar": "Car class: Hypercar, the top class of endurance racing (LMDh and LMH prototypes). A category name: keep \"Hypercar\" where the sport uses it, or write it in the local script.",
   "carClass.proto": "Car class: prototype sports cars (Le Mans style). Short for prototype.",
   "carClass.stock": "Car class: stock car racing (silhouette race cars on a tube frame). Keep \"Stock Car\" where the sport is known by that name.",
   "carClass.classic": "Car class: classic racing cars from past decades.",

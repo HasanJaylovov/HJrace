@@ -129,8 +129,8 @@ export const RACE_PAIRS: readonly RacePair[] = [
   { trackId: "willow_springs", vehicle: "aston-vantage-gte", lapS: 79.8, ownDriver: true },
   { trackId: "sachsenring", vehicle: "nissan-gtr-gt1", lapS: 91.9, ownDriver: true },
   { trackId: "barbagallo", vehicle: "nissan-gtr-gt1", lapS: 59.5, ownDriver: true },
-  // The prototypes: the LMDh, the MTR 496R, the JS P4, the R8 Hypercar, and from RACE_PAIRS_FROM_MS the Oreca 07 and
-  // the Vanwall
+  // The Hypercars (the LMDh, the R8 Hypercar and, from RACE_PAIRS_FROM_MS, the Vanwall) and the prototypes (the MTR
+  // 496R, the JS P4 and, from RACE_PAIRS_FROM_MS, the Oreca 07)
   { trackId: "istanbul_park", vehicle: "lc-lmdh", lapS: 106.2, ownDriver: true },
   { trackId: "road_america_moto", vehicle: "lc-lmdh", lapS: 120.3, ownDriver: true },
   { trackId: "daytona", vehicle: "lc-lmdh", lapS: 94.4, ownDriver: true },
@@ -296,8 +296,8 @@ export const LONG_RACE_MINUTES = [30, 35, 40, 45] as const;
 export const longRaceLapsFor = (minutes: number, lapS: number): number => timedRaceLapEstimate(minutes, lapS * DRIVER_PACE);
 
 /**
- * The pairs the hourly long race (#413) is run on, a pair of RACE_PAIRS each (the same AI checks): GT3s, the
- * prototypes (the LMDh and the MTR), the JGTC car and single-seaters, on real circuits with a pit lane (no hill climb,
+ * The pairs the hourly long race (#413) is run on, a pair of RACE_PAIRS each (the same AI checks): GT3s, the LMDh
+ * (a Hypercar) and the MTR (a prototype), the JGTC car and single-seaters, on real circuits with a pit lane (no hill climb,
  * no kart track, no drift layout). The long race has free pit stops, as a private room's race has, and none required
  * (drive-session.ts; the 15-minute races have none): each driver starts on the tyre they pick (it runs on their own
  * setups) and stops for fresh ones when they like. A lone entrant races the AI instead, an AI race with the same free

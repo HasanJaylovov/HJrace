@@ -25,7 +25,8 @@ Tokens are Tailwind theme colours (`bg-lc-volt`, `text-lc-slate`, `border-lc-lin
 | `lc-green` | `#00E676` | Raw hue: intermediate compound |
 | `lc-amber` | `#FFB300` | Raw hue: medium compound, road class |
 | `lc-pink` | `#FF6B8A` | Raw hue: open-wheel class, sector 3 |
-| `lc-azure`, `lc-tangerine`, `lc-copper` | `#4DA6FF`, `#FF8A1F`, `#D98162` | Colour-blind palettes only |
+| `lc-azure` | `#4DA6FF` | Raw hue: Hypercar class; gain, cold and throttle in the red-green palettes |
+| `lc-tangerine`, `lc-copper` | `#FF8A1F`, `#D98162` | Colour-blind palettes only |
 | `lc-crimson-hi`, `lc-purple-hi` | `#FC5D6C`, `#C772FE` | Text on a 12% crimson or purple fill (soft and outline badges); `lc-best-ink` / `lc-loss-ink` follow the active palette |
 | `lc-well` | `#050608` | Inset wells inside a card (inputs, stat tiles) |
 | `lc-void` | `#08090D` | Canvas, ink on volt |
@@ -52,7 +53,7 @@ Tokens are Tailwind theme colours (`bg-lc-volt`, `text-lc-slate`, `border-lc-lin
 
 `html[data-palette="protan" | "deutan"]` remaps gain and loss to azure and tangerine, best to copper, and the working window to chalk; `tritan` remaps caution, info, and cold (keeping best purple, distinct from info). Volt is unaffected and stays volt in every palette. Raw hues are reserved for fixed identities rather than state (car classes, tyre compounds, flags, driver colours). Code-driven canvas, Three.js, and SVG elements cannot read CSS variables directly and call `tokenColor("gain")` (`src/components/ui/token-color.ts`) when drawing.
 
-Fixed identities: car classes are open-wheel pink, GT3 cyan, prototype purple, and road amber (no class uses volt); tyre compounds are soft crimson, medium amber, hard chalk, intermediate green, and wet cyan; a wet track is cyan rather than personal-best green; the blue flag carries a diagonal chalk stripe.
+Fixed identities: car classes are open-wheel pink, GT3 cyan, Hypercar azure, prototype purple, and road amber (no class uses volt); tyre compounds are soft crimson, medium amber, hard chalk, intermediate green, and wet cyan; a wet track is cyan rather than personal-best green; the blue flag carries a diagonal chalk stripe.
 
 ## 3. Type
 

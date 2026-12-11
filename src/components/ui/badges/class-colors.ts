@@ -2,7 +2,7 @@ import type { PaletteColor } from "../Badge";
 import type { VehicleClassId } from "@/lib/cars/vehicle-class";
 
 /** Car classes, by the code shown on the tag */
-export type CarClassCode = "openWheel" | "gt3" | "proto" | "stock" | "classic" | "road" | "formulaStudent";
+export type CarClassCode = "openWheel" | "gt3" | "hypercar" | "proto" | "stock" | "classic" | "road" | "formulaStudent";
 
 /**
  * The one table of class colours (a data palette, so not the tones). Volt is the player's, so no class wears it.
@@ -11,6 +11,7 @@ export type CarClassCode = "openWheel" | "gt3" | "proto" | "stock" | "classic" |
 export const CLASS_COLORS: Record<CarClassCode, { label: string; color: PaletteColor }> = {
   openWheel: { label: "Open-wheel", color: "pink" },
   gt3: { label: "GT", color: "cyan" },
+  hypercar: { label: "Hypercar", color: "azure" },
   proto: { label: "Proto", color: "purple" },
   stock: { label: "Stock Car", color: "crimson" },
   classic: { label: "Classic", color: "lemon" },
@@ -22,6 +23,7 @@ export const CLASS_COLORS: Record<CarClassCode, { label: string; color: PaletteC
 export const CLASS_CODE: Readonly<Record<VehicleClassId, CarClassCode>> = {
   f1: "openWheel",
   gt3: "gt3",
+  hypercar: "hypercar",
   proto: "proto",
   stock: "stock",
   classic: "classic",
