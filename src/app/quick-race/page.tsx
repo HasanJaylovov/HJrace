@@ -125,12 +125,12 @@ export default function QuickRacePage() {
   const mountRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<DriveInput>({ throttle: false, brake: false, left: false, right: false });
   const pausedRef = useRef(false);
-  useEffect(() => { pausedRef.current = paused; }, [paused]);
   const [speed, setSpeed] = useState(0);
   const [lap, setLap] = useState(0);
   const [lapTime, setLapTime] = useState(0);
   const [bestLap, setBestLap] = useState<number | null>(null);
   const [paused, setPaused] = useState(true);
+  useEffect(() => { pausedRef.current = paused; }, [paused]);
   const [quality, setQuality] = useState<Quality>("medium");
   const [started, setStarted] = useState(false);
   const [gear, setGear] = useState("N");
