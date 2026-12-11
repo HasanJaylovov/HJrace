@@ -27,7 +27,7 @@ import { F1Physics2026 } from "../../src/lib/f1-physics-2026";
 import { getActiveTrackData } from "../../src/lib/track-data";
 import { FinalLapCue, finalLapState } from "../../src/lib/broadcast/final-lap";
 import { carPhysicsVersion } from "../../src/lib/sim/lap-types";
-import { DEFAULT_RACE_SETUP, raceMinutesOf } from "../../src/lib/sim/race-setup";
+import { DEFAULT_RACE_SETUP, pendingRaceSetupKeys, raceMinutesOf, type RaceSetup } from "../../src/lib/sim/race-setup";
 import { raceSetupFor, weeklyRaceTerms } from "../../src/lib/sim/session-race-setup";
 
 const failures: string[] = [];
@@ -62,6 +62,15 @@ section("the setup a race runs on, with Time picked for AI races");
   const longRace = raceSetupFor({ ...DEFAULT_RACE_SETUP, pitStops: 2 }, { kind: "ai", setup: weeklyRaceTerms({ laps: 27, raceMinutes: 45, vehicle: "lc25" }) });
   check("the long race against the AI runs its own time, whatever the player saved", raceMinutesOf(longRace) === 45 && longRace.laps === 27);
   check("…and asks for no stop, as the long race online (its stops are free), whatever stops the player saved", longRace.pitStops === 0 && lapsRace.pitStops === 0);
+  // The pause menu's "applies on restart": a length row the race doesn't run to waits for a switch, not a restart
+  const lapsSetup: RaceSetup = { ...DEFAULT_RACE_SETUP, length: "laps", laps: 5, minutes: 20 };
+  const timedSetup: RaceSetup = { ...DEFAULT_RACE_SETUP, length: "time", minutes: 30 };
+  const pend = (a: RaceSetup, b: RaceSetup) => pendingRaceSetupKeys(a, b).join(",");
+  check("a lap race whose saved minutes changed has nothing pending", pend(lapsSetup, { ...lapsSetup, minutes: 30 }) === "", pend(lapsSetup, { ...lapsSetup, minutes: 30 }));
+  check("…its laps changed is pending", pend(lapsSetup, { ...lapsSetup, laps: 8 }) === "laps");
+  check("a timed race whose saved laps changed has nothing pending", pend(timedSetup, { ...timedSetup, laps: 12 }) === "", pend(timedSetup, { ...timedSetup, laps: 12 }));
+  check("…its minutes changed is pending", pend(timedSetup, { ...timedSetup, minutes: 45 }) === "minutes");
+  check("switching laps to time is pending, with the minutes it will run", pend(lapsSetup, { ...lapsSetup, length: "time", minutes: 30 }) === "length,minutes");
 }
 
 section("a car's lap clock");
