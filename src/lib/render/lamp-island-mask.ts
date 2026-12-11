@@ -92,10 +92,14 @@ export function islandGlowPerTriangle(us: ArrayLike<number>, vs: ArrayLike<numbe
   for (const [u, v, glow = 1] of islands) {
     for (let t = 0; t < triCount; t++) {
       const i = t * 3;
-      // Match canvas drawing: shift each triangle's integer UV tile into 0-1
+      // As unwrapped, or shifted into 0-1 by its integer UV tile as the canvas draws it: a triangle in another tile
+      // matches shifted, one that straddles a tile edge or sits a float's noise under 0 still matches as it is
       const ox = Math.floor(Math.min(us[i], us[i + 1], us[i + 2]));
       const oy = Math.floor(Math.min(vs[i], vs[i + 1], vs[i + 2]));
-      if (insideTri(u, v, us[i] - ox, vs[i] - oy, us[i + 1] - ox, vs[i + 1] - oy, us[i + 2] - ox, vs[i + 2] - oy)) {
+      const inside =
+        insideTri(u, v, us[i], vs[i], us[i + 1], vs[i + 1], us[i + 2], vs[i + 2]) ||
+        ((ox !== 0 || oy !== 0) && insideTri(u, v, us[i] - ox, vs[i] - oy, us[i + 1] - ox, vs[i + 1] - oy, us[i + 2] - ox, vs[i + 2] - oy));
+      if (inside) {
         const r = find(t);
         glowOf.set(r, Math.max(glowOf.get(r) ?? 0, glow));
       }

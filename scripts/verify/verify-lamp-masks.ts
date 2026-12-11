@@ -81,6 +81,21 @@ const f = islandGlowPerTriangle(
 );
 check("a lamp unwrapped in another UV tile lights at its glow", Math.abs(f[0] - 0.7) < 1e-6 && Math.abs(f[1] - 0.7) < 1e-6 && Math.abs(f[2] - 0.5) < 1e-6, [...f].join(","));
 
+// A triangle that straddles a tile edge, or sits a float's noise under 0, still matches the point it covers as it is
+const edgeTris: [number, number][][] = [
+  [[-0.1, 0.1], [0.2, 0.1], [0.2, 0.3]],
+  [[-1e-7, 0.5], [0.3, 0.5], [0.3, 0.7]],
+];
+const g = islandGlowPerTriangle(
+  edgeTris.flatMap((t) => t.map((p) => p[0])),
+  edgeTris.flatMap((t) => t.map((p) => p[1])),
+  [
+    [0.1, 0.15, 0.6],
+    [0.2, 0.55, 0.9],
+  ],
+);
+check("a triangle across u = 0 lights at the point inside it", Math.abs(g[0] - 0.6) < 1e-6 && Math.abs(g[1] - 0.9) < 1e-6, [...g].join(","));
+
 // Each car's named islands lie on its model's front lamp
 const MODELS: Partial<Record<CarId, { file: string; material: string }>> = {
   "amg-gt3": { file: "public/cars/amg-gt3-evo/model/amg-gt3-evo.glb", material: "MI_Mercedes_AMG_GT3_Evo_Lights" },
