@@ -597,7 +597,7 @@ interface AiDriveHooks {
   env: Float32Array;
   setTarget(v: Float64Array | null): void;
   setSteerGain(g: number): void;
-  /** Swaps `base` / `env` for the car's current planning grip (rain); true when they changed */
+  /** Swaps `base` / `env` for the car's current planning grip (rain) or learnt profile; true when they changed */
   refresh?(): boolean;
 }
 
@@ -606,13 +606,24 @@ const lc26Bases = new WeakMap<BuiltTrackData, Map<string, { base: Float64Array; 
 function driveHooksFor(sim: SimulatorCar, track: BuiltTrackData): AiDriveHooks | null {
   const L = track.totalLengthM;
   if (typeof sim.aiBaseSpeedProfile === 'function') {
-    const base = sim.aiBaseSpeedProfile();
-    return {
+    const baseOf = sim.aiBaseSpeedProfile.bind(sim);
+    const base = baseOf();
+    const hooks: AiDriveHooks = {
       base,
       env: decelEnvelope(base, L),
       setTarget: (v) => (sim.aiTargetSpeedMs = v),
       setSteerGain: (g) => (sim.aiSteerGain = g),
+      // A car's own driver learns its corners' grip as it laps (F12026CarSim's `OwnCornerLearning`): a new profile
+      // when it has learnt something
+      refresh: () => {
+        const now = baseOf();
+        if (now === hooks.base) return false;
+        hooks.base = now;
+        hooks.env = decelEnvelope(now, L);
+        return true;
+      },
     };
+    return hooks;
   }
   // The LC26 drives on a RacingLineDriver over the profile it builds from this planning model; f1-physics-2026.ts has
   // no tuning setters of its own, so the tuning goes straight to its driver
