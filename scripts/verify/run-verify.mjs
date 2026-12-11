@@ -24,12 +24,19 @@ const SLOW = new Set(["verify-driver-laps.ts"]);
 const NEEDS_ARGS = new Set(["verify-collider-build.ts"]);
 // Suites whose checks have tight windows on real timers: gpu-health gives up on a fence at a 60 ms timeout and wants
 // the wait under a second, input measures the WebHID kerb buzz's frequency from 16 ms timers, worker-pacer wants a
-// woken worker to handle a message within a millisecond and sim-worker-thread a stalled page's wakes 4 ms apart. A busy
-// machine can fail any of them (worker-pacer's wake took 2.9 ms with other suites running on a 4-core Linux runner),
-// so they run one at a time after the rest. The other timed checks keep a wide
-// margin under load and stay in the pool: f12026-car's query cost (1.2 µs against 5 µs) and tv-occlusion's index
-// against the Raycaster (about 390× faster against the 20× it needs), both measured with the machine fully loaded.
-const ALONE = new Set(["verify-gpu-health.ts", "verify-input.ts", "verify-worker-pacer.ts", "verify-sim-worker-thread.ts"]);
+// woken worker to handle a message within a millisecond, sim-worker-thread a stalled page's wakes 4 ms apart and
+// live-braking-guide a solve under 1.5 ms (0.4 ms idle; its first batch, warming up, took 1.9 ms under a full run). A
+// busy machine can fail any of them (worker-pacer's wake took 2.9 ms with other suites running on a 4-core Linux
+// runner), so they run one at a time after the rest. The other timed checks keep a wide margin under load and stay in
+// the pool: f12026-car's query cost (1.2 µs against 5 µs) and tv-occlusion's index against the Raycaster (about 390×
+// faster against the 20× it needs), both measured with the machine fully loaded.
+const ALONE = new Set([
+  "verify-gpu-health.ts",
+  "verify-input.ts",
+  "verify-worker-pacer.ts",
+  "verify-sim-worker-thread.ts",
+  "verify-live-braking-guide.ts",
+]);
 const TIMINGS = join(scriptsDir, "verify-timings.json");
 
 const args = process.argv.slice(2);
