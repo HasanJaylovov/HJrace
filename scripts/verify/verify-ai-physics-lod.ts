@@ -481,10 +481,14 @@ function buildPlanFor(sim: F12026CarSim) {
 {
   const vehicle = 'amg-gt3' as const;
   const conditions = { ...DEFAULT_SESSION_CONDITIONS, weather: 'clear' as const };
-  const OPPONENTS = 3;
+  // One AI car: a field of three runs nose to tail (8 to 30 m apart through the first 35 s at Rwanda and Spielberg
+  // alike), and cars that close are battling, so the field rightly keeps every one of them off the rail (Tier 2 inside
+  // `battlePromoteM` + 15 m of another AI car) and Tier 3 never comes up. A lone car is isolated by construction.
+  const OPPONENTS = 1;
   const SKILL = 80;
   const SEED = 777;
-  // Player parked on the grid after lights out so AI cars pull > 600 m away and enter Tier 3!
+  // The player parks on the grid after lights out, so the AI car pulls > 600 m away (at about 15 s) and, 1.5 s on,
+  // goes onto the Tier 3 rail for the rest of the race
   const RACE_S = 35;
 
   const setUpCar = (car: SimulatorCar) => {

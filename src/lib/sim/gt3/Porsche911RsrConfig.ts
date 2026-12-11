@@ -931,11 +931,14 @@ export const PORSCHE_911_RSR_DATA_CONFIG = {
   // against 1.86; at 68 % it fell to 1.66 there, the fronts locking first). The bias moves in 0.5 % steps in the
   // cockpit [spec COCKPIT_ADJUSTABLE, ADJUST_STEP], the setup's 55–70 % [spec setup.ini FRONT_BIAS]. The data has no
   // pad temperature curve: the pads grip the same at any heat. Iron discs [est]; 35 °C out of the garage, as the GT3s'.
-  // The handbrake's 200 Nm [spec HANDBRAKE_TORQUE]
+  // No handbrake: a GTE car has none for the driver, and the class's other data (the 488 GTE's and Vantage GTE's from
+  // the same modder, the GT3s', the GT-R GT1's) all carry 0. The data's 200 Nm [spec HANDBRAKE_TORQUE] isn't carried:
+  // pulled at 90 km/h for 1.2 s it slowed the car 2.9 km/h more than coasting, where a car's working handbrake takes
+  // 12 km/h or more (verify-handbrake), so it was nothing a handbrake is for
   brakes: {
     maxTorqueNm: 3900,
     front_bias: 0.67,
-    handbrakeTorqueNm: 200,
+    handbrakeTorqueNm: 0,
     ebbStep: 0.005,
     brakeByWire: false,
     discMaterial: 'endurance-steel',
