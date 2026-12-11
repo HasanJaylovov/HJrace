@@ -6023,16 +6023,15 @@ def write_physics_glb(extra_meshes, out_path):
     log(f'  wrote {out_path}: {", ".join(n["name"][len("Track_"):] for n in nodes)}')
 
 
-def shipped_sample_rows(json_out, n):
+def shipped_sample_rows(json_out):
     """`--shipped-samples`: the rows the shipped track data was built from (its centreline, heights across, widths,
     banking, kerbs, run-off, gravel and walls) and its model offset, for a physics rebuild that keeps to them where
-    this porter no longer finds the same ones (Grobnik's centreline lies 8 cm from today's, at most 22 cm). The
-    shipped rounding (a millimetre, a centimetre for widths) is all that sets the two apart"""
+    this porter no longer finds the same ones (Grobnik's centreline lies 8 cm from today's, at most 22 cm; Riverside's
+    lap is 6 m longer today, round Turn 9's banking, one sample more). The shipped rounding (a millimetre, a
+    centimetre for widths) is all that sets the two apart"""
     with open(json_out, encoding='utf-8') as f:
         d = json.load(f)
     S = d['samples']
-    if len(S) != n:
-        raise SystemExit(f'--shipped-samples: the shipped track data has {len(S)} samples, this build {n}')
     off = -np.array(d['metadata']['modelOffset'], float)
     p = np.array([s['p'] for s in S], float) + off
     L = float(d['metadata']['lengthMeters'])
@@ -6050,6 +6049,25 @@ def shipped_sample_rows(json_out, n):
         'L': L,
         'off': off,
     }
+
+
+EDGE_ROW_KEYS = ('rL', 'rR', 'gL', 'gR', 'wL', 'wR')
+
+
+def write_remeasured_edges(json_out, data, remeasured):
+    """`--physics-only --shipped-samples` with `remeasureEdgesAt`: the track data's run-off, gravel and wall rows (rL/rR,
+    gL/gR, wL/wR) in those stretches take the ones measured again, so the track data describes the walls its physics
+    has (the AI keeps its room to them, the marshals and flag panels stand behind them). Nothing else in it changes. The
+    file is written as Python writes JSON (docs/PORTING-TRACKS.md: re-serialise it as the game's tools write it)"""
+    with open(json_out, encoding='utf-8') as f:
+        shipped = json.load(f)
+    S, new = shipped['samples'], data['samples']
+    for i in np.where(remeasured)[0]:
+        for k in EDGE_ROW_KEYS:
+            S[i][k] = new[i][k]
+    with open(json_out, 'w', encoding='utf-8') as f:
+        json.dump(shipped, f, separators=(',', ':'), ensure_ascii=False)
+    log(f'  physics only: {json_out}: run-off, gravel and wall rows of {int(remeasured.sum())} samples measured again')
 
 
 def compare_shipped_samples(json_out, data):
@@ -6284,6 +6302,30 @@ def build_from_sources(tid, cfg, args, src):
                     f'{widen[:, si].max():.1f} m (median {np.median(widen[on, si]):.1f}), apron past it up to '
                     f'{paving_apron[:, si].max():.1f} m; width now to {width.max():.1f} m')
 
+    shipped = None
+    if getattr(args, 'shipped_samples', False):
+        # The shipped rows in place of this build's: its kerbs, run-off, gravel and walls are measured on them below
+        # (wall_open and closure, which the track data does not keep, with them), then the shipped ones take their place
+        # except where the circuit's entry says to keep these (`remeasureEdgesAt`)
+        shipped = shipped_sample_rows(os.path.join(ROOT, 'public', 'tracks', tid, 'track_data.json'))
+        if len(shipped['xz']) != n and (p2p or paving_apron is not None):
+            raise SystemExit(f'--shipped-samples: the shipped track data has {len(shipped["xz"])} samples, this build {n}')
+        # each shipped sample's distance from this build's centreline (its nearest sample's segments either side)
+        j = cKDTree(xz).query(shipped['xz'])[1]
+        moved = np.full(len(j), np.inf)
+        for a, b in ((j - 1) % n, j), (j, (j + 1) % n):
+            ab = xz[b] - xz[a]
+            u = np.clip(np.einsum('ij,ij->i', shipped['xz'] - xz[a], ab) / np.maximum(np.einsum('ij,ij->i', ab, ab), 1e-12), 0, 1)
+            moved = np.minimum(moved, np.linalg.norm(shipped['xz'] - (xz[a] + ab * u[:, None]), axis=1))
+        xz, yc, yprof, width, bank = shipped['xz'], shipped['yc'], shipped['yprof'], shipped['width'], shipped['bank']
+        n = len(xz)
+        L = shipped['L']
+        ds = L / n
+        tan2 = cl.tangents(xz)
+        rgt2 = cl.rights(tan2)
+        log(f'  shipped samples: the physics follow the shipped track data\'s rows (this build\'s centreline lay '
+            f'{1000 * np.median(moved):.0f} mm from them, {1000 * moved.max():.0f} mm at most)')
+
     # 5. Kerbs, runoff, gravel, grass, walls
     walls = bt.wall_raster(R, T_wall_feet, np.zeros(len(T_wall_feet), np.int32), 0.35) if len(T_wall) else {
         'mask': np.zeros((R.H, R.W), bool),
@@ -6448,20 +6490,23 @@ def build_from_sources(tid, cfg, args, src):
         closure[dead] = False
     log(f'  kerbs L={kerbL.mean():.2f} R={kerbR.mean():.2f} (scan_kerbs={use_scan_kerbs}), runoff med={np.median(run):.1f} m, gravel={np.mean(grav > 1):.2f}, wall med L={np.median(wall[:, 0]):.1f} R={np.median(wall[:, 1]):.1f} m')
 
-    shipped = None
-    if getattr(args, 'shipped_samples', False):
-        # The shipped rows in place of this build's (wall_open and closure, which the track data does not keep, are
-        # this build's)
-        shipped = shipped_sample_rows(os.path.join(ROOT, 'public', 'tracks', tid, 'track_data.json'), n)
-        moved = np.linalg.norm(shipped['xz'] - xz, axis=1)
-        xz, yc, yprof, width, bank = shipped['xz'], shipped['yc'], shipped['yprof'], shipped['width'], shipped['bank']
-        kerbL, kerbR, run, grav, wall = shipped['kerbL'], shipped['kerbR'], shipped['run'], shipped['grav'], shipped['wall']
-        L = shipped['L']
-        ds = L / n
-        tan2 = cl.tangents(xz)
-        rgt2 = cl.rights(tan2)
-        log(f'  shipped samples: the physics follow the shipped track data\'s rows (this build\'s centreline lay '
-            f'{1000 * np.median(moved):.0f} mm from them, {1000 * moved.max():.0f} mm at most)')
+    remeasured = None
+    if shipped is not None:
+        # The shipped kerbs, run-off, gravel and walls in place of the ones measured on its rows above, except in the
+        # `remeasureEdgesAt` stretches
+        remeasured = np.zeros(n, bool)
+        sm = np.arange(n) * ds
+        for s0, s1 in cfg.get('remeasureEdgesAt', ()):
+            remeasured |= (sm >= s0) & (sm <= s1) if s0 <= s1 else (sm >= s0) | (sm <= s1)
+        keep = ~remeasured[:, None]
+        kerbL, kerbR = shipped['kerbL'], shipped['kerbR']
+        run = np.where(keep, shipped['run'], run)
+        grav = np.where(keep, shipped['grav'], grav)
+        wall = np.where(keep, shipped['wall'], wall)
+        if remeasured.any():
+            moved = np.abs(wall - shipped['wall'])[remeasured]
+            log(f'  shipped samples: run-off, gravel and walls measured again over {int(remeasured.sum())} samples '
+                f'(remeasureEdgesAt): the walls moved by up to {moved[:, 0].max():.2f} m left, {moved[:, 1].max():.2f} m right')
 
     # 6. Assemble track_data.json
     off = np.array([
@@ -6609,6 +6654,8 @@ def build_from_sources(tid, cfg, args, src):
     physics_only = getattr(args, 'physics_only', False)
     if physics_only:
         compare_shipped_samples(json_out, data)
+        if remeasured is not None and remeasured.any():
+            write_remeasured_edges(json_out, data, remeasured)
     else:
         carried = keep_lines and carry_previous_lines(json_out, data)
         with open(json_out, 'w', encoding='utf-8') as f:
