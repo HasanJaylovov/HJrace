@@ -296,8 +296,8 @@ export const LONG_RACE_MINUTES = [30, 35, 40, 45] as const;
 export const longRaceLapsFor = (minutes: number, lapS: number): number => timedRaceLapEstimate(minutes, lapS * DRIVER_PACE);
 
 /**
- * The pairs the hourly long race (#413) is run on, a pair of RACE_PAIRS each (the same AI checks): GT3s, the
- * prototypes (the LMDh and the MTR), the JGTC car and single-seaters, on real circuits with a pit lane (no hill climb,
+ * The pairs the hourly long race (#413) is run on, a pair of RACE_PAIRS each (the same AI checks): GT3s, the LMDh
+ * (a Hypercar) and the MTR (a prototype), the JGTC car and single-seaters, on real circuits with a pit lane (no hill climb,
  * no kart track, no drift layout). The long race has free pit stops, as a private room's race has, and none required
  * (drive-session.ts; the 15-minute races have none): each driver starts on the tyre they pick (it runs on their own
  * setups) and stops for fresh ones when they like. A lone entrant races the AI instead, an AI race with the same free

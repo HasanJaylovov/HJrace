@@ -140,19 +140,19 @@ A mod car pairs a custom 3D body and audio bank with one of LibreCorsa's built-i
 - **`bodyPlan`:** Optional barrier-height outline polygon so wall collisions match your custom bodywork instead of the base car's shape. Generate one with `scripts/cars/measure-car-plans.ts`.
 - **`sound`:** Either a package-local audio bank with its recorded rev limiter (`{ "dir": "cars/gt-x/audio", "limiterRpm": 7500 }`) or a reference to any built-in car's audio, including `lc26` (`{ "car": "amg-gt3" }`). In either case, the sound bank scales automatically to the car's active rev limiter.
 - **`skins`:** Up to 128 per car. The first entry describes the default paint baked into the GLB; subsequent entries are file-based liveries stored in `<model folder>/skins/<id>/` by default. The Assetto Corsa importer converts up to 128 of a car's skin folders and lists the rest as left out.
-- **`classId`:** One of the game's car classes: `f1` (open-wheel), `gt3` (GT), `proto` (Prototypes), `stock` (Stock Car), `classic`, `road`, or `fs` (Formula Student), plus any class the game adds later (such as `hypercar`). The list follows the game's own, so `npm run mod -- check` always names the current classes. Together with `year`, this controls menu placement and, for `f1` cars, determines whether DRS or 2026 Overtake Mode rules apply.
+- **`classId`:** One of the game's car classes: `f1` (open-wheel), `gt3` (GT), `hypercar` (Hypercar), `proto` (Prototypes), `stock` (Stock Car), `classic`, `road`, or `fs` (Formula Student), plus any class the game adds later. The list follows the game's own, so `npm run mod -- check` always names the current classes. Together with `year`, this controls menu placement and, for `f1` cars, determines whether DRS or 2026 Overtake Mode rules apply.
   - Online rooms judge a car's class by its base vehicle model, not by `classId`, because other players see the base car. A car whose class differs from its base's is listed under its own class in the room's car list, but it races as its base. A room for its own class then turns it away. Pick a base of the car's own class to keep the two together:
 
     | Class | Base |
     | --- | --- |
     | Open-wheel | `f12026-car` |
     | GT | `amg-gt3` |
+    | Hypercar | `lc-lmdh` |
     | Prototypes | `mtr-496r` |
     | Stock Car | `copa-montana` |
     | Classic | `bmw-m1-procar` |
     | Road | `vw-scirocco-gtx` |
     | Formula Student | `cat04` |
-    | Hypercar, once the game has the class | `lc-lmdh` |
 
     `npm run mod -- test` warns when the two differ.
 

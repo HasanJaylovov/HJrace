@@ -2247,8 +2247,8 @@ export function chooseBaseModel(f: AcCarFacts): { base: VehicleModelId; why: str
 /** A top-class prototype's words: a Le Mans Hypercar, an LMDh, a GTP, or a "hypercar" racing as one */
 const HYPERCAR = /hypercar|\blmh\b|\blmdh\b|\bgtp\b/;
 /**
- * The Hypercar class's id, when the game has the class (vehicle-class.ts): until then a hypercar joins the prototypes.
- * A string, not a `VehicleClassId`, so this reads the same before and after the class comes
+ * The Hypercar class's id (vehicle-class.ts); a game without the class puts a hypercar with the prototypes. A string,
+ * not a `VehicleClassId`, so this reads the same with or without the class
  */
 const HYPERCAR_CLASS: string = 'hypercar';
 /** Formula Student / FSAE single-seaters, which the game races as a class of their own */
@@ -2258,7 +2258,7 @@ const FORMULA_STUDENT = /\bfsae\b|formula ?student|\bfs ?(?:car|team)\b/;
  * The class a car joins in the game's menus: its own kind, read from its class, tags and name as `chooseBaseModel`
  * reads them, not its base's. A GT is a GT whichever base its physics drives on (the M1, where a GT's own physics
  * didn't drive on the AMG), a street car is a road car though its four driven wheels put it on the R32, an LMP2 stays a
- * prototype on the LC-LMDH's base, and a Le Mans Hypercar or an LMDh joins the Hypercar class once the game has one.
+ * prototype on the LC-LMDH's base, and a Le Mans Hypercar or an LMDh joins the Hypercar class.
  * A car whose kind its words don't say takes its base's class. In an online room a mod car with physics of its own
  * races as its base, so this is the class the menus and the lobby's list show it under
  */
