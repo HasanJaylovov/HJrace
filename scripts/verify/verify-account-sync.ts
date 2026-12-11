@@ -52,6 +52,7 @@ import { createAccountApi } from "../../src/lib/account/account-api";
 import { BUSY, MAX_TRIES, NEWER_SAVE, createSyncEngine, sha256Hex, type LocalGhosts } from "../../src/lib/account/sync-engine";
 import { AUTH_NOTICES, deviceLabelFor, readAuthReturn } from "../../src/lib/account/account-text";
 import {
+  PERIODIC_MS,
   PUSH_DELAY_MS,
   RELOAD_WINDOW_MS,
   accountActions,
@@ -1080,6 +1081,8 @@ function fakeEnv(server: ReturnType<typeof fakeServer>, opts: { accounts: boolea
   const log = { hashes: [] as string[], reloads: 0, navigations: [] as string[], configWatch: 0 };
   /** What is on screen: the title menu (the default), the loading screen, or neither (the pause menu, a session) */
   const screen = { title: true, loading: false };
+  /** Whether the tab is hidden */
+  const visibility = { hidden: false };
   /** What the store does when the page is hidden (false) or goes away (true) */
   const leave = { cb: null as ((leaving: boolean) => void) | null };
   const storage = opts.storage ?? memoryStorage();
@@ -1115,6 +1118,7 @@ function fakeEnv(server: ReturnType<typeof fakeServer>, opts: { accounts: boolea
     passkey: async () => ({}),
     loadingScreen: () => screen.loading,
     titleMenu: () => screen.title,
+    isHidden: () => visibility.hidden,
     onLeave(cb) {
       leave.cb = cb;
       return () => {
@@ -1126,7 +1130,7 @@ function fakeEnv(server: ReturnType<typeof fakeServer>, opts: { accounts: boolea
   const runTimers = (ms: number) => {
     for (const t of timers.splice(0).filter((x) => x.ms <= ms)) t.fn();
   };
-  return { env, clock, timers, log, storage, runTimers, leave, screen };
+  return { env, clock, timers, log, storage, runTimers, leave, screen, visibility };
 }
 
 async function main3(): Promise<void> {
@@ -1341,6 +1345,32 @@ async function main3(): Promise<void> {
       "hidden then gone: one keepalive write of the change, nothing read first",
       server.rev === 3 && (server.doc as SaveDoc).keys["bugesera.track"]?.value === "monza" && same(server.calls.slice(before), ["PUT /account/save"]) && server.keepalives === 1,
       server.calls.slice(before).join(),
+    );
+
+    // Periodic ticks while hidden do not scan storage or upload, and resume once visible
+    let changedSinceCalls = 0;
+    const origChangedSince = f.env.sync.changedSince.bind(f.env.sync);
+    f.env.sync.changedSince = async (accountId) => {
+      changedSinceCalls++;
+      return origChangedSince(accountId);
+    };
+    f.visibility.hidden = true;
+    f.storage.setItem("bugesera.track", "suzuka");
+    const callsWhileHidden = server.calls.length;
+    f.runTimers(PERIODIC_MS);
+    await settle();
+    check(
+      "periodic tick while hidden skips changedSince and upload, and reschedules",
+      changedSinceCalls === 0 && server.calls.length === callsWhileHidden && server.rev === 3 && f.timers.some((t) => t.ms === PERIODIC_MS),
+      `changedSince=${changedSinceCalls} calls=${server.calls.slice(callsWhileHidden).join()} rev=${server.rev}`,
+    );
+    f.visibility.hidden = false;
+    f.runTimers(PERIODIC_MS);
+    await settle(() => server.rev === 4);
+    check(
+      "periodic tick resumes once visible",
+      changedSinceCalls > 0 && server.rev === 4 && (server.doc as SaveDoc).keys["bugesera.track"]?.value === "suzuka",
+      `changedSince=${changedSinceCalls} rev=${server.rev}`,
     );
 
     const deferredMsg = await (async () => {

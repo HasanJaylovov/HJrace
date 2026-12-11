@@ -179,6 +179,8 @@ export interface AccountStoreEnv {
   loadingScreen?(): boolean;
   /** The title menu is up (Settings open over it or not), with no room or entered race: nothing a reload would cut short */
   titleMenu?(): boolean;
+  /** True while the page is hidden: periodic checks wait until it is back in view */
+  isHidden?(): boolean;
 }
 
 /** A driver key's AccountKey id (its SHA-256's first 12 hex); null without WebCrypto (an insecure page) */
@@ -317,6 +319,10 @@ export function createAccountStore(makeEnv: () => AccountStoreEnv | null): Accou
     if (!env) return;
     periodicTimer = env.setTimer(() => {
       periodicTimer = null;
+      if (env?.isHidden?.()) {
+        if (ready()) schedulePeriodic();
+        return;
+      }
       void pushIfChanged(false).finally(() => {
         if (ready()) schedulePeriodic();
       });
@@ -719,6 +725,7 @@ function browserEnv(): AccountStoreEnv | null {
     loadingScreen: () => document.querySelector("[data-loading-screen]") !== null,
     // Not while a room or an entered race is open on it: the reload would drop the player from it
     titleMenu: () => document.querySelector("[data-title-menu]:not([data-in-room])") !== null,
+    isHidden: () => document.visibilityState === "hidden",
     onLeave(cb) {
       const onVisibility = () => {
         if (document.visibilityState === "hidden") cb(false);

@@ -342,17 +342,19 @@ function useRaceWaiting(active: boolean): [RaceWaiting | null, () => void] {
   useEffect(() => {
     if (!active) return;
     let live = true;
-    const ask = () =>
+    const ask = () => {
+      if (document.visibilityState !== "visible") return;
       void fetchRaceWaiting().then((w) => {
         if (live) setWaiting(w);
       });
+    };
     ask();
-    const id = window.setInterval(() => {
-      if (document.visibilityState !== "hidden") ask();
-    }, WAITING_POLL_MS);
+    const id = window.setInterval(ask, WAITING_POLL_MS);
+    document.addEventListener("visibilitychange", ask);
     return () => {
       live = false;
       window.clearInterval(id);
+      document.removeEventListener("visibilitychange", ask);
     };
   }, [active, asked]);
   return [waiting, refresh];
