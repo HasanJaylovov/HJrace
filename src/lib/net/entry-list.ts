@@ -64,6 +64,12 @@ function storage(): Storage | null {
   }
 }
 
+/** The longest name an entry keeps (a room's names are shorter: wire.ts) */
+const ENTRY_NAME_MAX = 32;
+
+/** The key of a name as the list keeps it: cut to what is stored first, so a reloaded list finds it again */
+const storedKey = (name: string): string => entryKey(name.slice(0, ENTRY_NAME_MAX));
+
 /** A host's entry list: name → entry, the latest change last */
 export class EntryList {
   private entries = new Map<string, Entry & { name: string }>();
@@ -77,8 +83,8 @@ export class EntryList {
         for (const e of list.slice(-ENTRY_LIST_MAX)) {
           if (!e || typeof e !== 'object' || typeof (e as { name?: unknown }).name !== 'string') continue;
           const fields = entryFields(e as Entry);
-          const name = (e as { name: string }).name.slice(0, 32);
-          if (entryKey(name) && (fields.number || fields.team)) this.entries.set(entryKey(name), { name, ...fields });
+          const name = (e as { name: string }).name.slice(0, ENTRY_NAME_MAX);
+          if (storedKey(name) && (fields.number || fields.team)) this.entries.set(storedKey(name), { name, ...fields });
         }
       }
     } catch {
@@ -88,16 +94,16 @@ export class EntryList {
 
   /** The driver's entry (an empty one when they have none) */
   get(name: string): Entry {
-    return entryFields(this.entries.get(entryKey(name)));
+    return entryFields(this.entries.get(storedKey(name)));
   }
 
   /** Sets (or, with nothing in it, clears) the driver's entry; kept for the next race night */
   set(name: string, entry: Entry): void {
-    const key = entryKey(name);
+    const key = storedKey(name);
     if (!key) return;
     const fields = entryFields(entry);
     this.entries.delete(key);
-    if (fields.number || fields.team) this.entries.set(key, { name: name.slice(0, 32), ...fields });
+    if (fields.number || fields.team) this.entries.set(key, { name: name.slice(0, ENTRY_NAME_MAX), ...fields });
     while (this.entries.size > ENTRY_LIST_MAX) this.entries.delete(this.entries.keys().next().value as string);
     try {
       this.store?.setItem(STORE_KEY, JSON.stringify({ format: FORMAT, entries: [...this.entries.values()] }));
