@@ -2599,6 +2599,11 @@ def port_events_from_bank(
             r_hi = min([float("inf")] + [e for _s, e in gates.get(rpm_name, [])]) if rpm_name else float("inf")
             # The revs it is read at: inside its rpm range, as near the middle of idle to the limiter as that allows
             x_ref = min(max(0.5 * (idle + limiter), r_lo), min(r_hi, rpm_max) - 1.0) if rpm_name else 0.0
+            # `rpmGateToLimiter`: a gate on the revs that closes under the car's limiter is held open from its top on, the
+            # recording at its level there. The 496R's bank gates its on-load whine to 0-8400 rpm against a 10,000 rpm
+            # limiter, so it fell silent over the top 1600 rpm of every gear: a gear whine follows the road speed, and
+            # nothing else on the revs curves it
+            gate_top = r_hi if rpm_name and tr.get("rpmGateToLimiter") and r_hi < limiter else None
 
             def level(s: float, t: float, x: float | None = None, rec: dict[str, Any] = rec, x_ref: float = x_ref) -> float:
                 values = {**held, speed: s, "throttle": t}
@@ -2627,7 +2632,7 @@ def port_events_from_bank(
                             | {round(float(v), 1) for v in np.linspace(0.0, min(rpm_max, 1.2 * limiter), 25)}
                             | {round(v, 1) for v in (r_lo - 0.5, r_lo, r_hi - 0.5, r_hi) if 0.0 <= v <= rpm_max})
                 at = level(s_ref, t_ref, x_ref)
-                rpm_table = _thin([(x, _db_to_gain(level(s_ref, t_ref, x) - at)) for x in xs])
+                rpm_table = _thin([(x, _db_to_gain(level(s_ref, t_ref, x if gate_top is None else min(x, gate_top - 1.0)) - at)) for x in xs])
             # Its playback rate over speed: autopitch on speed (speed / root), times its pitch curves
             autopitch = tables.param_name(rec["autopitchParam"]) == speed and rec["root"] > 0
             pitch_at = {**held, "throttle": t_ref, **({rpm_name: x_ref} if rpm_name else {})}

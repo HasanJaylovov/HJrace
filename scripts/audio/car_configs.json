@@ -202,7 +202,14 @@
       "rpmShotDelayS": 0.168
     },
     "eventsFromBank": {
-      "transmission": { "event": "transmission", "speedParam": "drivetrain_speed", "auto": true, "liveEq": true, "maxLoopS": 60 },
+      "transmission": {
+        "event": "transmission",
+        "speedParam": "drivetrain_speed",
+        "auto": true,
+        "liveEq": true,
+        "maxLoopS": 60,
+        "rpmGateToLimiter": true
+      },
       "gear": { "int": "gear_int", "ext": "gear_ext" },
       "backfire": { "int": "backfire_int", "ext": "backfire_ext" },
       "skid": { "int": "skid_int", "ext": "skid_ext" },
