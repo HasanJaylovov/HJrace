@@ -929,9 +929,11 @@ console.log('\n== F12026CarSim (simulator adapter)');
      * transfer at speed) each move the full-pace line out of the fast s ≈ 4000 corner, where it had 1 cm to spare; the
      * autopilot's targets are the circuit's speed profile, not this car's, so it runs ≈ 0.1 m wider there. 0.25 m (was
      * 0.15): the short lap's line now comes from a driven lap, which takes the left kerb into turn 10 (s ≈ 4140, the
-     * line 0.7 m off the edge); at full pace the car's inside wheels ride that kerb and the CG stands 0.22 m past the edge
+     * line 0.7 m off the edge); at full pace the car's inside wheels ride that kerb and the CG stands 0.22 m past the edge.
+     * 0.35 m (was 0.25): cornering on the grip drivers find (`AP_OWN_LAT_GAIN`) it brakes into turn 10 12 km/h faster
+     * and its CG stands 0.30 m past the edge on that kerb, still inside the 0.42 m of it a plan drives on
      */
-    const AUTOPILOT_EDGE_TOLERANCE_M = 0.25;
+    const AUTOPILOT_EDGE_TOLERANCE_M = 0.35;
     const fast = new F12026CarSim(track, trackRoot);
     fast.assistPreset = preset;
     fast.resetToStartGrid(true);

@@ -1026,6 +1026,24 @@ function autopilotDecel(b: BrakingEnvelope, speedMs: number): number {
 const SEA_LEVEL_AIR_DENSITY = 1.225;
 /** Own-driver base grip share of measured GGV limits (Pro = 1.0 pace; Alien pushes toward 1.00 of the true limit) */
 const AP_OWN_GGV_SCALE = 0.95;
+/**
+ * The cornering grip the own driver plans on, against its car's measured limit (`GGV_TABLES`: a slow steer ramp at a
+ * held speed, its best second). Drivers corner well past that ramp on much the same line. The boards' fastest dry laps
+ * on the current physics peak at 1.2-1.3 times it through their corners (AMG GT3, M6 GT3, Scirocco and F1 2007 at
+ * Spielberg and Rwanda), and the owner's laps of Daytona as far as 1.28 times it (the bus stop). Planned on 10 % more,
+ * the own driver lapped 0.7-2.9 % faster in every class with no more offs. At 15-20 % the AMG scrubbed through
+ * Daytona's corners and lost some of it again. Not on a front-drive car (`ownLatGain`)
+ */
+const AP_OWN_LAT_GAIN = 1.1;
+
+/**
+ * The own driver's cornering gain for this car (`AP_OWN_LAT_GAIN`). A front-drive car keeps its measured grip: its
+ * fronts drive it out of a corner as well as turn it, and on the faster exits the gain plans it ran wide (the Scirocco
+ * 3.7 m past the edge out of Spielberg's turn 3)
+ */
+function ownLatGain(profile: CarSimProfile): number {
+  return profile.config.drivenAxle === 'front' && !profile.config.awd ? 1 : AP_OWN_LAT_GAIN;
+}
 
 /** Interpolated GGV acceleration (m/s²) at speed `vMs` and air density `rho`, scaling only the aero gain above low-speed grip */
 function ggvAccelMs2(speeds: readonly number[], gs: readonly number[], vMs: number, rho: number): number {
@@ -1142,9 +1160,10 @@ function autopilotProfile(
   if (ggv) {
     // Separate measured lateral and braking limits from the car's GGV table (altitude-adjusted for aero) so cars that
     // brake harder than they corner (F1 2007, road cars, GT3) are never forced to under-brake to fit their cornering limit
-    const latAt = (u: number) => ggvAccelMs2(ggv.speedsMs, ggv.latG, u, rho) * AP_OWN_GGV_SCALE;
+    const latGain = ownLatGain(profile);
+    const latAt = (u: number) => ggvAccelMs2(ggv.speedsMs, ggv.latG, u, rho) * AP_OWN_GGV_SCALE * latGain;
     const brkAt = (u: number) => ggvAccelMs2(ggv.speedsMs, ggv.brakeG, u, rho) * AP_OWN_GGV_SCALE;
-    const muLat = ggv.latG[0] * AP_OWN_GGV_SCALE;
+    const muLat = ggv.latG[0] * AP_OWN_GGV_SCALE * latGain;
     const smoothCrest = new Float64Array(n);
     for (let i = 0; i < n; i++) {
       smoothCrest[i] = (crest[(i - 1 + n) % n] + 2 * crest[i] + crest[(i + 1) % n]) / 4;
@@ -1173,7 +1192,10 @@ function autopilotProfile(
       const vj = v[j];
       const dgJ = G * (gN[j] - 1) - smoothCrest[j] * vj * vj;
       const aLatMax = Math.max(0.5, latAt(vj) + muLat * dgJ) + gT[j];
-      const aLat = Math.max(0, vj * vj * k[j] - gT[j]);
+      // The step turns as tightly as the tighter of its ends: read at its far end alone, a step braking into a short
+      // kink had the grip the kink's way out leaves (on Daytona's approach to the horseshoe the M6 was asked for 1.3 g
+      // of braking at 1.2 g sideways, ran 3 m wide and went off)
+      const aLat = Math.max(0, vj * vj * Math.max(k[i], k[j]) - gT[j]);
       const r = Math.min(1, aLat / Math.max(1e-6, aLatMax));
       const aLong = Math.max(0.5, brkAt(vj) + muBrk * dgJ) * Math.sqrt(Math.max(0.15, 1 - r * r));
       v[i] = Math.min(v[i], Math.sqrt(vj * vj + 2 * aLong * ds));
@@ -1399,6 +1421,12 @@ const AP_REAR_GUARD = 0.9;
 const AP_REAR_GUARD_GAIN = 4;
 /** Autopilot pedal per m/s of speed error, on top of its integral */
 const AP_PEDAL_P = 0.5;
+/**
+ * How far ahead the own driver aims its speed in the dry, in s of travel: the brakes' own lag. With the pedal set on the
+ * error alone it lagged its target, and 0.18 s covered that; set ahead of the error on the braking the target asks for,
+ * 0.18 s braked that much early (0.3-0.5 % on a lap), and 0.05 s laps as before
+ */
+const AP_OWN_LEAD_S = 0.05;
 /**
  * An AI kickdown (`aiKickdown`) waits until the car turns at under this share of its grip (its braking envelope): a
  * gear down mid-corner puts more torque through tyres already cornering, and a Scirocco that kicked down at 0.96 g in
@@ -3869,9 +3897,9 @@ export class F12026CarSim implements SimulatorCar {
     if (!frontsSaturated) this.apYawI = clamp(this.apYawI + yawErr * kYaw * 2 * h, -0.05, 0.05);
     // Braking envelope of this car: its own limit speeds × pace over the next 300 m,
     // each reachable by braking at this car's real deceleration. Aimed a little ahead of the car to cover the
-    // pedal's lag.
+    // brakes' lag (`AP_OWN_LEAD_S`).
     const alienShare = clamp((this.aiSkill - 70) / 30, 0, 1);
-    const lead = Math.max(4, speed * (wet > 0.15 ? 0.2 : 0.18 - 0.05 * alienShare));
+    const lead = Math.max(4, speed * (wet > 0.15 ? 0.2 : AP_OWN_LEAD_S - 0.02 * alienShare));
     // On a plan, the profile its tuning target was built on; the own driver, its own path's
     const prof = plan ? autopilotProfile(this.track, this.profile, this.autopilotEdges()) : this.ownProfile();
     const rho = this.circuitAirDensity();
@@ -3898,6 +3926,9 @@ export class F12026CarSim implements SimulatorCar {
     }
     const ownBrakeScale = (AP_OWN_GGV_SCALE + (1.03 - AP_OWN_GGV_SCALE) * alienShare) * wetBrakeScale;
     const ownAlienPace = wet <= 0.15 ? 1 + 0.045 * alienShare : 1;
+    // The cornering gain is the dry laps': on a wet road the own driver keeps the corner speeds it had before it (corner
+    // speed goes with the root of the grip), eased out as the road gets wet
+    const ownWetPace = ggv ? Math.pow(ownLatGain(this.profile), -0.5 * clamp(wet / 0.15, 0, 1)) : 1;
     const ownDecelAt = (u: number) =>
       ggv ? ggvAccelMs2(ggv.speedsMs, ggv.brakeG, u, rho) * ownBrakeScale : autopilotDecel(b, u) * wetBrakeScale;
     // When a plan-capable car runs its own driver (e.g. Lap 1 via planLap1Own), its aiTargetSpeedMs table was built
@@ -3906,18 +3937,18 @@ export class F12026CarSim implements SimulatorCar {
       !plan && this.aiTargetSpeedMs && planCheckFor(this.vehicleId, this.racingLineId)?.ok === true
         ? autopilotProfile(this.track, this.profile, this.autopilotEdges())
         : null;
-    for (let d = 0; d <= 300 && !plan; d += 5) {
-      const sLook = (p.s + lead + d) % L;
+    // The own driver's limit at lap distance `sLook`, at its pace: its profile read between the profile's points. Read
+    // point by point, the target fell in steps every 5 m on the way into a corner, and the pedal, set on the error alone,
+    // pumped at each one (1.0 → 0.3 → 1.0 into Daytona's turn 1) where a driver eases off it as the car turns in
+    const ownLimitAt = (sLook: number): number => {
       const tab = this.aiTargetSpeedMs ?? prof;
-      const kTab = Math.floor((sLook / L) * tab.length) % tab.length;
       let own: number;
       if (ownBase) {
-        const kProf = Math.floor((sLook / L) * prof.length) % prof.length;
-        const kBase = Math.floor((sLook / L) * ownBase.length) % ownBase.length;
-        const ratio = ownBase[kBase] > 1 ? clamp(tab[kTab] / ownBase[kBase], 0.8, 1.05) : 1;
-        own = prof[kProf] * ratio;
+        const base = sampleGrid(ownBase, sLook, L / ownBase.length);
+        const ratio = base > 1 ? clamp(sampleGrid(tab, sLook, L / tab.length) / base, 0.8, 1.05) : 1;
+        own = sampleGrid(prof, sLook, L / prof.length) * ratio;
       } else {
-        own = tab[kTab];
+        own = sampleGrid(tab, sLook, L / tab.length);
       }
       // (the circuit's own limit counts only without the car's GGV: the sample is looked up then alone)
       let limit = own;
@@ -3927,12 +3958,38 @@ export class F12026CarSim implements SimulatorCar {
           : this.track.getSampleAtDistance(sLook);
         limit = Math.min((smp.brakeLimitKmh ?? smp.optimalSpeedKmh) / 3.6, own);
       }
-      const vC = limit * this.aiPaceScale * ownAlienPace;
+      return limit * this.aiPaceScale * ownAlienPace * ownWetPace;
+    };
+    // Which limit sets the target: the profile where the car is aimed (0), or one further on that it brakes for in a
+    // straight line (its distance, and the deceleration that braking is planned at)
+    let ownBindD = -1;
+    let ownBindA = 0;
+    for (let d = 0; d <= 300 && !plan; d += 5) {
+      const vC = ownLimitAt((p.s + lead + d) % L);
       if (vC >= vTarget) continue;
       const a0 = ownDecelAt(vC);
       const vEst = Math.min(speed, Math.sqrt(vC * vC + 2 * a0 * d));
       const a = 0.5 * (a0 + ownDecelAt(vEst));
-      vTarget = Math.min(vTarget, Math.sqrt(vC * vC + 2 * a * d));
+      const vD = Math.sqrt(vC * vC + 2 * a * d);
+      if (vD < vTarget) {
+        vTarget = vD;
+        ownBindD = d;
+        ownBindA = a;
+      }
+    }
+    // The braking the target asks for, set on the pedal ahead of the error (as a plan's is, `planSpeedTarget`): on the
+    // profile, its own slope, which eases off as the corner tightens (it brakes on the friction circle: the trail brake);
+    // on a straight-line braking curve further on, that curve's deceleration. On the error alone the pedal lagged, then
+    // went to the floor and stayed there into the turn, and the guards below cut it back in stabs
+    if (!plan && ownBindD >= 0) {
+      let aFF = -ownBindA;
+      if (ownBindD === 0) {
+        const vA = vTarget;
+        const vB = ownLimitAt((p.s + lead + 6) % L);
+        aFF = (vB * vB - vA * vA) / 12;
+      }
+      const fullBrake = (ggv ? ggvAccelMs2(ggv.speedsMs, ggv.brakeG, speed, rho) : autopilotDecel(b, speed) / 0.85) * wetBrakeScale;
+      if (aFF < 0) pedalFF = clamp(aFF / Math.max(1, fullBrake), -1, 0);
     }
     // Off the car's own target line the corner is tighter than planned: give speed away only for genuine tracking error
     // (compare against `ownTargetAt`, not raw `aiLineOffsetM`, so cars staying off kerbs aren't penalized on their own line)
