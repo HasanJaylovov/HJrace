@@ -6,6 +6,8 @@
  *   - a car running wide on either side of the lap, 1 to 6 m past the road edge, is never in the lane except where the
  *     lane leaves that side of the road (the entry);
  *   - the speed-limit zone is the circuit's own (its pit lines, `PIT_LIMIT_LINES`), and every real pit box is in it;
+ *     at Chang and Okayama, whose entry lines lie 280-350 m down their entry roads, the limiter comes on at the limit
+ *     board beside the line (`LIMIT_BOARDS`), not before it, and stays on to the exit line;
  *   - a car down the lane 1.5 m either side of its centreline stays in it from where it joins to the pit exit line;
  *   - with the circuit's model on disk: no wall crosses the lane, the boxes and the ground beside the lane end in a wall,
  *     down the speed-limit zone the ground is pit lane, at the drawn road's height (no car riding over it or sunk in),
@@ -40,6 +42,19 @@ import { createAmgGt3Sim } from "../../src/lib/sim/gt3/AmgGt3Sim";
 import { loadTrackGeometry, trackModelFiles } from "../lib/glb-geometry";
 
 const NO_PIT_LANE = new Set(["borgloh", "goodwood", "dunsfold", "spielberg_inner", "speedvegas_kart"]);
+/**
+ * The circuit's own pit speed-limit board, where it stands beside the entry line far down the entry road (world x/z,
+ * track frame): the middle of the round "80" sign's face in each layout's model (Okayama's `misc.dds`, Chang's
+ * `misc_AT.dds`; the three Okayama layouts share the venue but not its coordinates). A car driven down the lane has its
+ * limiter come on within `BOARD_LIMITER_M` of the board, not further up the entry road
+ */
+const LIMIT_BOARDS: Record<string, readonly [number, number]> = {
+  chang: [-612.6, 152.3],
+  okayama: [443.8, 209.6],
+  okayama_drift: [205.3, 85.0],
+  okayama_piper: [205.3, 85.0],
+};
+const BOARD_LIMITER_M = 5;
 const args = process.argv.slice(2);
 const verbose = args.includes("--verbose");
 const dirAt = args.indexOf("--dir");
@@ -192,6 +207,20 @@ for (const id of ids) {
   if (inZoneM < zoneLen * 0.9) fail(id, `in the limit zone for ${inZoneM} of its ${Math.round(zoneLen)} m`);
   if (back > 0) fail(id, `lap position went back ${back} times down the lane`);
   if (crossings > 1) fail(id, `crossed the line ${crossings} times down the lane`);
+  // At the circuit's limit board, far down the entry road, the limiter comes on (not further up the entry road), and it
+  // stays on to the pit exit line
+  const board = LIMIT_BOARDS[id];
+  if (board) {
+    const boardM = lane.nearestLaneM(board[0], board[1]).laneM;
+    const downEntry = `${(boardM - lane.leaveM).toFixed(0)} m down the entry road`;
+    const fromBoard = limiterOnAt === null ? null : limiterOnAt - boardM;
+    if (fromBoard === null) fail(id, `the pit limiter never comes on (its limit board is ${downEntry})`);
+    else if (Math.abs(fromBoard) > BOARD_LIMITER_M)
+      fail(id, `the pit limiter comes on ${Math.abs(fromBoard).toFixed(0)} m ${fromBoard < 0 ? "before" : "past"} its limit board (${downEntry}), not within ${BOARD_LIMITER_M} m of it`);
+    else if (limiterOffAt === null || limiterOffAt < lane.limitEndM)
+      fail(id, `the pit limiter goes off at lane ${limiterOffAt ?? "-"} m, not at the pit exit line (${lane.limitEndM.toFixed(0)} m)`);
+    else if (verbose) console.log(`ok    ${id}: the pit limiter comes on ${fromBoard.toFixed(1)} m past its limit board (${downEntry}) and stays on to the pit exit line`);
+  }
   // 1 m either side of the centreline (a car not glued to it) the car stays in the lane from where it joins to the exit
   // line, even where the lane runs along the road's edge
   let dropped = "";
