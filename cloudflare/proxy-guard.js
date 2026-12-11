@@ -37,7 +37,8 @@ export const OWN_HOSTS = ["librecorsa.org", "www.librecorsa.org"];
 
 /**
  * A developer's own machines, for `npm run dev` and its LAN testing (http or https): loopback, and the LAN ranges
- * 10/8 and 192.168/16. An entry ending in a dot covers every host that starts with it
+ * 10/8 and 192.168/16. An entry ending in a dot covers every IPv4 address that starts with it (here; the WAF rule,
+ * which has no regular expressions, takes any host that starts with it)
  */
 export const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]", "10.", "192.168."];
 
@@ -53,7 +54,11 @@ export function isHostedKey(key) {
   return slash > 0 && slash < key.length - 1 && HOSTED_FOLDERS.includes(key.slice(0, slash));
 }
 
-const localHost = (name) => LOCAL_HOSTS.some((entry) => (entry.endsWith(".") ? name.startsWith(entry) : name === entry));
+/** An IPv4 address in dotted digits (a name such as 10.example.com is a domain, not a LAN address) */
+const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+
+const localHost = (name) =>
+  LOCAL_HOSTS.some((entry) => (entry.endsWith(".") ? IPV4.test(name) && name.startsWith(entry) : name === entry));
 
 /** A host, with or without a port, as x-forwarded-host gives it */
 function hostAllowed(value) {
@@ -114,7 +119,8 @@ export function refusedResponse() {
  * doesn't get past it. Values are compared as sent (browsers send a Referer's and an Origin's scheme and host in lower
  * case), to stay under the rule's 4,096 characters. Where proxyRefusal() is more forgiving: it lowercases, accepts our
  * own host with a port in x-forwarded-host, and reads each host of a comma-separated x-forwarded-host (this reads the
- * header as one value)
+ * header as one value). Where it is stricter: a LAN entry here takes any host that starts with it (10.example.com too),
+ * as checking for digits after it would take a term per digit and run past the rule's length
  */
 export function wafExpression() {
   const q = (s) => JSON.stringify(s);

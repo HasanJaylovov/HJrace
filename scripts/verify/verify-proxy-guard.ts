@@ -267,6 +267,9 @@ const cases: Case[] = [
   { name: "a doubled slash (//cars/...) through the rewrite", path: "//cars/zonda-c12r/thumb.webp", headers: { ...VERCEL }, refused: true },
   // The Worker reads each host of a comma-separated x-forwarded-host; the WAF rule reads the header as one value
   { name: "a proxy chain ending at another host", headers: { "x-forwarded-host": "localhost:3000, copy.example" }, refused: true, wafDiffers: true },
+  // A LAN prefix is an address to the Worker; the WAF rule, with no regular expressions, takes any host starting with it
+  { name: "x-forwarded-host on a domain named like a LAN address", headers: { "x-forwarded-host": "10.copy.example" }, refused: true, wafDiffers: true },
+  { name: "a Referer on a domain named like a LAN address", headers: { referer: "https://192.168.copy.example/play" }, refused: true, wafDiffers: true },
 ];
 
 // --- 1. The Worker ---
