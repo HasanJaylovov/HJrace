@@ -108,12 +108,14 @@ async function main() {
     const parity = ids.every((id) => VEHICLE_CLASS_BY_MODEL[id] === vehicleModelSpec(id).classId);
     check('VEHICLE_CLASS_BY_MODEL matches VEHICLE_MODELS for every model', parity, `${ids.length} models`);
     check(
-      'lc-lmdh and audi-r8-hit are hypercar, mtr-496r, ligier-jsp4 and zonda-c12r proto, lc26 f1',
+      'lc-lmdh, audi-r8-hit and vanwall-680 are hypercar, mtr-496r, ligier-jsp4, zonda-c12r and oreca-07 proto, lc26 f1',
       vehicleClassOf('lc-lmdh') === 'hypercar' &&
         vehicleClassOf('audi-r8-hit') === 'hypercar' &&
+        vehicleClassOf('vanwall-680') === 'hypercar' &&
         vehicleClassOf('mtr-496r') === 'proto' &&
         vehicleClassOf('ligier-jsp4') === 'proto' &&
         vehicleClassOf('zonda-c12r') === 'proto' &&
+        vehicleClassOf('oreca-07') === 'proto' &&
         vehicleClassOf('lc26') === 'f1',
     );
 
@@ -130,24 +132,28 @@ async function main() {
     );
     const classHypercar: VehicleRule = { carClass: 'hypercar' };
     check(
-      'hypercar class lobby allows lc-lmdh and audi-r8-hit, rejects the prototypes, F1 and GT3',
+      'hypercar class lobby allows lc-lmdh, audi-r8-hit and vanwall-680, rejects the prototypes, F1 and GT3',
       isVehicleRestricted(classHypercar) &&
         isVehicleAllowed('lc-lmdh', classHypercar) &&
         isVehicleAllowed('audi-r8-hit', classHypercar) &&
+        isVehicleAllowed('vanwall-680', classHypercar) &&
         !isVehicleAllowed('mtr-496r', classHypercar) &&
         !isVehicleAllowed('ligier-jsp4', classHypercar) &&
+        !isVehicleAllowed('oreca-07', classHypercar) &&
         !isVehicleAllowed('lc26', classHypercar) &&
         !isVehicleAllowed('amg-gt3', classHypercar),
     );
     const classProto: VehicleRule = { carClass: 'proto' };
     check(
-      'proto class lobby allows mtr-496r, ligier-jsp4 and zonda-c12r, rejects the Hypercars, F1 and GT3',
+      'proto class lobby allows mtr-496r, ligier-jsp4, zonda-c12r and oreca-07, rejects the Hypercars, F1 and GT3',
       isVehicleRestricted(classProto) &&
         isVehicleAllowed('mtr-496r', classProto) &&
         isVehicleAllowed('ligier-jsp4', classProto) &&
         isVehicleAllowed('zonda-c12r', classProto) &&
+        isVehicleAllowed('oreca-07', classProto) &&
         !isVehicleAllowed('lc-lmdh', classProto) &&
         !isVehicleAllowed('audi-r8-hit', classProto) &&
+        !isVehicleAllowed('vanwall-680', classProto) &&
         !isVehicleAllowed('lc26', classProto) &&
         !isVehicleAllowed('amg-gt3', classProto),
     );
