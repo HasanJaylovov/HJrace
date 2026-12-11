@@ -6,6 +6,12 @@ import * as THREE from "three";
 
 type DriveInput = { throttle: boolean; brake: boolean; left: boolean; right: boolean };
 type Quality = "low" | "medium" | "high";
+type CarPresetId = "apex" | "volt" | "rally";
+const CAR_PRESETS: { id: CarPresetId; name: string; color: number; hex: string; detail: string }[] = [
+  { id: "apex", name: "APEX GT", color: 0xcaff00, hex: "#caff00", detail: "Balanced handling" },
+  { id: "volt", name: "VOLT S", color: 0x3a86ff, hex: "#3a86ff", detail: "Agile street setup" },
+  { id: "rally", name: "RALLY X", color: 0xe63946, hex: "#e63946", detail: "Track-focused feel" },
+];
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 const formatTime = (seconds: number) => {
@@ -134,6 +140,8 @@ export default function QuickRacePage() {
   const [quality, setQuality] = useState<Quality>("medium");
   const [started, setStarted] = useState(false);
   const [gear, setGear] = useState("N");
+  const [selectedCarId, setSelectedCarId] = useState<CarPresetId>("apex");
+  const selectedCar = CAR_PRESETS.find((preset) => preset.id === selectedCarId) ?? CAR_PRESETS[0];
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -160,7 +168,7 @@ export default function QuickRacePage() {
     scene.add(sun);
     makeTrack(scene);
 
-    const car = makeCar();
+    const car = makeCar(selectedCar.color);
     car.position.set(100, 0, 0);
     scene.add(car);
 
@@ -275,7 +283,7 @@ export default function QuickRacePage() {
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [quality]);
+  }, [quality, selectedCarId]);
 
   useEffect(() => {
     const set = (key: keyof DriveInput, value: boolean) => { inputRef.current[key] = value; };
@@ -312,6 +320,7 @@ export default function QuickRacePage() {
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-4 bg-gradient-to-b from-black/75 to-transparent px-4 pb-12 pt-4 sm:px-8">
         <div>
           <div className="text-xs font-black tracking-[0.32em] text-[#caff00]">HJ RACE / QUICK SESSION</div>
+          <div className="mt-1 text-[10px] font-bold tracking-[0.18em] text-white/70">{selectedCar.name}</div>
           <div className="mt-1 text-2xl font-black italic tracking-tight sm:text-4xl">STREET CIRCUIT</div>
           <div className="mt-1 text-[10px] tracking-[0.2em] text-white/60">ARCADE RACE · PROCEDURAL TRACK · 3 AI RIVALS</div>
         </div>
@@ -364,14 +373,15 @@ export default function QuickRacePage() {
             <div className="text-xs font-black tracking-[0.3em] text-[#caff00]">HJ RACE</div>
             <h1 className="mt-2 text-4xl font-black italic">READY TO DRIVE?</h1>
             <p className="mt-3 text-sm leading-6 text-white/65">AI raqiblar bilan poygaga chiqing. Avtomobilni boshqaring, tezlikni oshiring va start chizig‘idan to‘liq aylana bajaring.</p>
-            <div className="mt-5 grid grid-cols-2 gap-2 text-xs text-white/70">
+            <div className="mt-5 grid grid-cols-3 gap-2">{CAR_PRESETS.map((preset) => <button key={preset.id} onClick={() => setSelectedCarId(preset.id)} className={`rounded-xl border p-3 text-left transition ${selectedCarId === preset.id ? "border-[#caff00] bg-[#caff00]/10" : "border-white/10 bg-white/5 hover:border-white/30"}`}><span className="mb-2 block h-2 w-8 rounded-full" style={{ backgroundColor: preset.hex }} /><span className="block text-[11px] font-black">{preset.name}</span><span className="mt-1 block text-[9px] text-white/45">{preset.detail}</span></button>)}</div>
+            <div className="mt-4 grid grid-cols-2 gap-2 text-xs text-white/70">
               <div className="rounded-xl bg-white/5 p-3">W / ↑ — Gaz</div>
               <div className="rounded-xl bg-white/5 p-3">S / ↓ — Tormoz</div>
               <div className="rounded-xl bg-white/5 p-3">A / D — Burilish</div>
               <div className="rounded-xl bg-white/5 p-3">ESC — Pauza</div>
             </div>
             <button onClick={() => { setStarted(true); setPaused(false); }} className="mt-6 w-full rounded-xl bg-[#caff00] px-5 py-4 text-sm font-black tracking-[0.18em] text-black transition hover:bg-white">START ENGINE　→</button>
-            <p className="mt-3 text-center text-[10px] text-white/35">HJrace prototype · real branded vehicles are added only after asset rights are verified</p>
+            <p className="mt-3 text-center text-[10px] text-white/35">Choose a car skin · original HJrace designs, not manufacturer replicas</p>
           </div>
         </div>
       )}
