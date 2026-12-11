@@ -1979,6 +1979,26 @@ DRIFT_TILE = 256
 DRIFT_GUTTER = 8
 
 
+def apply_texture_patches(cfg, tex_pool):
+    """`texturePatches`: {texture: [(x0, y0, x1, y1) as fractions of its width and height]}, each rectangle painted over
+    in its own median colour: a panel of a sign atlas that must not be drawn, where hiding by texture would take every
+    other sign on the atlas with it. Also run by scripts/tracks/hires_track_textures.py on the larger originals"""
+    for tname, rects in cfg.get('texturePatches', {}).items():
+        if tname not in tex_pool:
+            log(f'  texture patch: {tname} not found')
+            continue
+        im = decode_rgba(tex_pool[tname])
+        a = np.asarray(im).copy()
+        h, w = a.shape[:2]
+        for x0, y0, x1, y1 in rects:
+            r = (slice(round(y0 * h), round(y1 * h)), slice(round(x0 * w), round(x1 * w)))
+            a[r[0], r[1], :3] = np.median(a[r[0], r[1], :3].reshape(-1, 3), 0).astype(np.uint8)
+        buf = io.BytesIO()
+        Image.fromarray(a, 'RGBA').save(buf, 'PNG')
+        tex_pool[tname] = buf.getvalue()
+        log(f'  texture patch: {tname}, {len(rects)} rectangle(s) painted over')
+
+
 def merge_kn5_assets(t_dict, mats, kf, tex_pool, materials, seen_mat_names):
     """Adds another KN5's textures and materials to the pools: a texture name already holding other bytes, and a
     material name already given to a different material, get the file's name added. Returns the offset of its
@@ -5032,23 +5052,7 @@ def build_ac_track(tid, cfg, args):
                 n_skin += 1
         log(f'  skin {cfg["skinDir"]}: {n_skin} textures replaced')
 
-    # `texturePatches`: {texture: [(x0, y0, x1, y1) as fractions of its width and height]}, each rectangle painted over
-    # in its own median colour: a panel of a sign atlas that must not be drawn, where hiding by texture would take
-    # every other sign on the atlas with it
-    for tname, rects in cfg.get('texturePatches', {}).items():
-        if tname not in tex_pool:
-            log(f'  texture patch: {tname} not found')
-            continue
-        im = decode_rgba(tex_pool[tname])
-        a = np.asarray(im).copy()
-        h, w = a.shape[:2]
-        for x0, y0, x1, y1 in rects:
-            r = (slice(round(y0 * h), round(y1 * h)), slice(round(x0 * w), round(x1 * w)))
-            a[r[0], r[1], :3] = np.median(a[r[0], r[1], :3].reshape(-1, 3), 0).astype(np.uint8)
-        buf = io.BytesIO()
-        Image.fromarray(a, 'RGBA').save(buf, 'PNG')
-        tex_pool[tname] = buf.getvalue()
-        log(f'  texture patch: {tname}, {len(rects)} rectangle(s) painted over')
+    apply_texture_patches(cfg, tex_pool)
 
     stage(0.3, 'finding its course')
     # 2. Extract centreline & AI racing line from fast_lane.ai
