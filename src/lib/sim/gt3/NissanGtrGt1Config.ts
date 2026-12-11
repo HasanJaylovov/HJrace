@@ -36,6 +36,7 @@ import { deriveRainCompound, TYRE_BLANKET_MAX_C } from '../f12026-car/F12026CarC
 import { modBodyHeightM, modCornerStops } from '../mod-suspension';
 import { ABS_LEVEL_PEAK_SHARE } from '../abs-levels';
 import { tcLevelsForPeak, tcOneShare } from '../tc-levels';
+import { GT_BOP, withGtBop } from './gt-bop';
 
 /** Driveline efficiency of this model; the wheel torque curve is divided by it for crank torque */
 const DRIVELINE_EFFICIENCY = 0.92;
@@ -872,7 +873,8 @@ const TYRES = {
 /** Inertia of a box of the car's mass (a × b m across the axis) [spec car.ini INERTIA 2.04 × 1.35 × 4.73 m, derived] */
 const box = (a: number, b: number) => (MASS / 12) * (a * a + b * b);
 
-export const NISSAN_GTR_GT1_CONFIG = {
+/** The car as the mod's data has it, before its balance of performance (see `NISSAN_GTR_GT1_CONFIG`) */
+export const NISSAN_GTR_GT1_DATA_CONFIG = {
   screenName: 'Nissan GT-R NISMO GT1',
   chassis: {
     // With driver, no fuel [spec TOTALMASS]
@@ -952,6 +954,13 @@ export const NISSAN_GTR_GT1_CONFIG = {
     wet: 'PhysicsTyreCompound_GT3_Wet',
   },
 } satisfies CarPhysicsConfig;
+
+/**
+ * The car that races: its data with the GT class's balance of performance laid over it [bop] (`GT_BOP` in gt-bop.ts:
+ * its tyres' grip, to the pace of the class's quickest). The data stays as it is in
+ * `NISSAN_GTR_GT1_DATA_CONFIG`, which the car's suite checks against the mod's files
+ */
+export const NISSAN_GTR_GT1_CONFIG = withGtBop(NISSAN_GTR_GT1_DATA_CONFIG, GT_BOP['nissan-gtr-gt1']);
 
 /** The soft's peak brake and drive slip as the tyre model reads them (`nominalPeakBrakeSlip`, `nominalPeakDriveSlip`) */
 const PEAK_BRAKE_SLIP = 0.0841;

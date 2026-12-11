@@ -36,6 +36,7 @@ import { deriveRainCompound, TYRE_BLANKET_MAX_C } from '../f12026-car/F12026CarC
 import { modBodyHeightM, modCornerStops } from '../mod-suspension';
 import { ABS_LEVEL_PEAK_SHARE } from '../abs-levels';
 import { tcLevelsForPeak, tcOneShare } from '../tc-levels';
+import { GT_BOP, withGtBop } from './gt-bop';
 
 /** Driveline efficiency of this model; the wheel torque curve is divided by it for crank torque */
 const DRIVELINE_EFFICIENCY = 0.92;
@@ -907,7 +908,8 @@ const TYRES = {
 /** Equivalent box 1.729 × 1.136 × 4.076 m [spec car.ini INERTIA, derived] */
 const box = (a: number, b: number) => (MASS / 12) * (a * a + b * b);
 
-export const ASTON_VANTAGE_GTE_CONFIG = {
+/** The car as the mod's data has it, before its balance of performance (see `ASTON_VANTAGE_GTE_CONFIG`) */
+export const ASTON_VANTAGE_GTE_DATA_CONFIG = {
   screenName: 'Aston Martin V8 Vantage GTE',
   chassis: {
     // With driver, no fuel [spec TOTALMASS]
@@ -964,15 +966,16 @@ export const ASTON_VANTAGE_GTE_CONFIG = {
     // Solid steel transaxle halfshafts with CV joints, as the GT3s' [est]
     halfshaft: { stiffnessNmPerRad: 11_500, dampingNmsPerRad: 31 },
   },
-  // 3750 Nm at full pedal [spec brakes.ini MAX_TORQUE], 64 % of it on the fronts [setup]: the data's 60 % [spec
-  // FRONT_SHARE] put too much on the rears for a car with no ABS braking into a corner (with the coast lock above, the
-  // worst slide on part braking near the limit drops from a spin to under 5°); 64 % sits in the setup's 52-80 % [spec
-  // setup.ini FRONT_BIAS]. The bias moves in 0.5 % steps in the cockpit [spec ADJUST_STEP], no handbrake. The data
+  // 3750 Nm at full pedal [spec brakes.ini MAX_TORQUE], 66 % of it on the fronts [setup]: the data's 60 % [spec
+  // FRONT_SHARE] put too much on the rears for a car with no ABS braking into a corner. With the coast lock above, 64 %
+  // held part braking near the limit under 5° on the data's tyres; on its balance of performance's grip (gt-bop.ts)
+  // the car corners harder, lifts its inside rear further and slid 13° at 160 km/h, where 66 % holds it under 5° again.
+  // 66 % sits in the setup's 52-80 % [spec setup.ini FRONT_BIAS]. The bias moves in 0.5 % steps in the cockpit [spec ADJUST_STEP], no handbrake. The data
   // gives the pads no temperature curve: full friction at any temperature. Iron discs [est]; 35 °C out of the garage,
   // as the GT3s'
   brakes: {
     maxTorqueNm: 3750,
-    front_bias: 0.64,
+    front_bias: 0.66,
     handbrakeTorqueNm: 0,
     ebbStep: 0.005,
     brakeByWire: false,
@@ -993,6 +996,13 @@ export const ASTON_VANTAGE_GTE_CONFIG = {
     wet: 'PhysicsTyreCompound_GT3_Wet',
   },
 } satisfies CarPhysicsConfig;
+
+/**
+ * The car that races: its data with the GT class's balance of performance laid over it [bop] (`GT_BOP` in gt-bop.ts:
+ * its tyres' grip, to the pace of the class's quickest). The data stays as it is in
+ * `ASTON_VANTAGE_GTE_DATA_CONFIG`, which the car's suite checks against the mod's files
+ */
+export const ASTON_VANTAGE_GTE_CONFIG = withGtBop(ASTON_VANTAGE_GTE_DATA_CONFIG, GT_BOP['aston-vantage-gte']);
 
 /**
  * The slicks' peak brake and drive slip at the rear as the tyre model reads them (`nominalPeakBrakeSlip`,

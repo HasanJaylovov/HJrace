@@ -25,11 +25,11 @@ const tyreRadius = (axle: 'front' | 'rear') => C.tyreCompounds[C.compoundSlots.s
  * The RSR's planning model for its lap-time line, braking zones, braking urgency and HUD target speed. Its aero at ρ
  * 1.06, as the other GT cars' plans are: CL·A 2.93 m² (downforce 1.553 v², 53 % of it on the rear axle) and CD·A 1.0 m²
  * (drag 0.53 v²), as the car measures from 120 to 280 km/h; brake force and power at the wheels from the car's data.
- * Its grip per g of weight and downforce, warm on the flat at sea level (measure-ggv): 1.33 at 54 km/h falling to 1.20
- * at 270, as the mod's tyres lose μ with load. A μ of 1.32 eased by that load sensitivity (the load factor n to the
- * power -0.2) follows it to within ≈1.5 %, under it. On the brakes the braking μ, 1.45 on the same easing, is set so a
- * stop from 200 km/h plans ≈92 m against the 89 m the car takes as the AI brakes (scripts/verify/verify-porsche-911-
- * rsr.ts).
+ * Its grip per g of weight and downforce, warm on the flat at sea level on its balance of performance (measure-ggv;
+ * gt-bop.ts): 1.47 at 54 km/h falling to 1.32 at 270, as the mod's tyres lose μ with load. A μ of 1.47 eased by that
+ * load sensitivity (the load factor n to the power -0.2) follows it to within ≈1.5 %, under it. On the brakes the
+ * braking μ, 1.45 on the same easing, is set so a stop from 200 km/h plans ≈92 m against the 89 m the car takes as the
+ * AI brakes, its ABS and brake torque setting it rather than the tyres (scripts/verify/verify-porsche-911-rsr.ts).
  */
 export const PORSCHE_911_RSR_PROFILE_CAR: SpeedProfileCarModel = {
   massKg: C.chassis.totalMassKg,
@@ -37,7 +37,7 @@ export const PORSCHE_911_RSR_PROFILE_CAR: SpeedProfileCarModel = {
   dragCoef: 0.53,
   rearDownforceShare: 0.53,
   rearWeightFraction: 1 - C.chassis.frontWeightFraction,
-  muLat: 1.32,
+  muLat: 1.47,
   muLong: 1.45,
   muLoadExp: 0.2,
   maxBrakeForceN:
@@ -67,8 +67,9 @@ export const PORSCHE_911_RSR_SIM_PROFILE: CarSimProfile = {
   // The splitter 0–5° (4° by default) and the rear wing 0–20° (7° by default), in 1° steps [spec setup.ini WING_1,
   // WING_2]: the low-downforce trim takes 2° and 4° off, the high one adds 1° and 5° (the wing's lift peaks by 12°)
   aeroPackagesDeg: { low_downforce: [-2, -4], balanced: [0, 0], high_downforce: [1, 5] },
-  // Its grip on the flat per g of weight and downforce, warm, from 54 to 126 km/h: 1.29-1.33 (measure-ggv)
-  padLateralMu: 1.32,
+  // Its grip on the flat per g of weight and downforce, warm, from 54 to 126 km/h: 1.43-1.47 (measure-ggv, on its
+  // balance of performance)
+  padLateralMu: 1.46,
   // The autopilot plans on 85 % of this and corners on 1.1 × that. Its g-g-v table brakes at 1.43 g from 90 km/h to
   // 2.10 g from 306 km/h at sea level; this follows it within 15 %, under it, its aero part at ρ 1.06. At 54 km/h the
   // table's 1.07 g is the player's stand-in ABS on a car without one, held by the rear wheels on the data's 64 % front

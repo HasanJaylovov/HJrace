@@ -19,7 +19,8 @@ import { getActiveTrackData, setActiveTrack, type RawTrackJson } from '../../src
 import { FlatGroundQuery } from '../../src/lib/sim/f12026-car/TrackColliderQuery';
 import { VehiclePhysics, type VehicleInputs } from '../../src/lib/sim/f12026-car/VehiclePhysics';
 import type { CarPhysicsConfig } from '../../src/lib/sim/f12026-car/F12026CarConfig';
-import { ASTON_VANTAGE_GTE_CONFIG, ASTON_VANTAGE_GTE_ELECTRONICS } from '../../src/lib/sim/gt3/AstonVantageGteConfig';
+import { ASTON_VANTAGE_GTE_CONFIG, ASTON_VANTAGE_GTE_DATA_CONFIG, ASTON_VANTAGE_GTE_ELECTRONICS } from '../../src/lib/sim/gt3/AstonVantageGteConfig';
+import { GT_BOP } from '../../src/lib/sim/gt3/gt-bop';
 import { ASTON_VANTAGE_GTE_PROFILE_CAR, ASTON_VANTAGE_GTE_SIM_PROFILE, createAstonVantageGteSim } from '../../src/lib/sim/gt3/AstonVantageGteSim';
 import { createAmgGt3Sim } from '../../src/lib/sim/gt3/AmgGt3Sim';
 import { createLcGt3Sim } from '../../src/lib/sim/gt3/LcGt3Sim';
@@ -61,6 +62,8 @@ const lerp = (lut: readonly (readonly [number, number])[], x: number) => {
 };
 
 const C = ASTON_VANTAGE_GTE_CONFIG as unknown as CarPhysicsConfig;
+/** The car as its mod's data has it, before its balance of performance (gt-bop.ts) */
+const DATA = ASTON_VANTAGE_GTE_DATA_CONFIG as unknown as CarPhysicsConfig;
 const MASS = C.chassis.totalMassKg;
 const DRY = C.tyreCompounds[C.compoundSlots.soft]!;
 const RF = DRY.front.radius;
@@ -223,7 +226,7 @@ console.log('\n== Braking through the adapter (no ABS of its own)');
   const abs200 = stop('ai', 200);
   const abs100 = stop('ai', 100);
   const raw = stop('pro', 200);
-  // 3750 Nm, 64 % of it on the front (brakes.ini MAX_TORQUE, the setup's bias): with no ABS a full pedal locks the fronts first
+  // 3750 Nm, 66 % of it on the front (brakes.ini MAX_TORQUE, the setup's bias): with no ABS a full pedal locks the fronts first
   // and the car goes straight on
   check("200→0 km/h with the ABS (the AI's): 75–95 m, straight (body slip under 3°)", abs200.dist > 75 && abs200.dist < 95 && abs200.slip < 3,
     `${fmt(abs200.dist, 1)} m, ${fmt(abs200.slip, 1)}° (pro, no ABS: ${fmt(raw.dist, 1)} m, wheels locked to ${fmt(raw.lock)}, ${fmt(raw.slip, 1)}° of slip)`);
@@ -304,7 +307,7 @@ console.log('\n== Power and brakes in a corner');
   check('a full pedal in a 150 km/h corner: no spin (body slip under 10° on Pro and on the ABS)', brakePro < 10 && brakeSemi < 10, `pro ${fmt(brakePro, 1)}°, semi-pro ${fmt(brakeSemi, 1)}°`);
   // Part braking near the limit, aids off: a steady corner at 60-90 % of the grip, then 30 % or 60 % of the pedal with the
   // wheel held (handling-tests.ts midCorner). With the data's nearly open coast diff (20 %) and 60 % bias it spun from
-  // 60 % of the grip at 160 km/h; the AMG stays under 4°
+  // 60 % of the grip at 160 km/h, and on its balance of performance's grip with 64 % slid 13°; the AMG stays under 4°
   let worstPart = 0;
   const partCells: string[] = [];
   for (const kmh of [220, 160]) {
@@ -442,6 +445,34 @@ console.log('\n== Ported body and liveries');
     const missing = skins.flatMap((s) => (s.files ?? []).map((f) => `public/cars/aston-vantage-gte/skins/${s.id}/${f}`)).filter((f) => !hasFile(f));
     check('13 liveries, every file present', skins.length === 13 && missing.length === 0, missing.length ? `missing ${missing.join(', ')}` : `${skins.length} liveries`);
   }
+}
+
+console.log('\n== Balance of performance (gt-bop.ts)');
+{
+  // The car that races is its data on the series' spec tyre: every compound's μ × the line's grip, nothing else moved
+  const k = GT_BOP['aston-vantage-gte']?.gripScale ?? 1;
+  const off: string[] = [];
+  for (const [slot, tyre] of Object.entries(C.tyreCompounds)) {
+    const data = DATA.tyreCompounds[slot as keyof typeof DATA.tyreCompounds];
+    if (!tyre || !data) {
+      off.push(slot);
+      continue;
+    }
+    const rear = { ...tyre.modelData, ...tyre.rearOverride?.modelData };
+    const dataRear = { ...data.modelData, ...data.rearOverride?.modelData };
+    for (const [m, d] of [[tyre.modelData, data.modelData], [rear, dataRear]] as const) {
+      if (Math.abs(m.Dy0 / d.Dy0 - k) > 1e-12 || Math.abs(m.Dx0 / d.Dx0 - k) > 1e-12) off.push(slot);
+    }
+  }
+  const withoutMu = (x: unknown) => JSON.stringify(x, (key, v) => (key === 'Dy0' || key === 'Dx0' ? undefined : v));
+  check(`every compound's μ the data's × ${k}, sideways and along, front and rear`, k > 1 && off.length === 0, off.length ? `off: ${off.join(', ')}` : `${Object.keys(C.tyreCompounds).length} compounds`);
+  // The rack's torque grows with the grip: the wheel's full force with it, so a lap sits on the same share of the wheel
+  const ffbRef = (c: CarPhysicsConfig) => c.chassis.ffbReferenceNm ?? 600;
+  check(`the wheel's full force the data's × ${k}`, Math.abs(ffbRef(C) / ffbRef(DATA) - k) < 1e-12, `${fmt(ffbRef(DATA), 0)} → ${fmt(ffbRef(C), 1)} Nm`);
+  const rest = (c: CarPhysicsConfig) => JSON.stringify({ ...c, tyreCompounds: 0, chassis: { ...c.chassis, ffbReferenceNm: 0 } });
+  check("the rest the data's: weight, engine, aero, chassis, the tyres' load sensitivity, heat and wear",
+    withoutMu(C.tyreCompounds) === withoutMu(DATA.tyreCompounds) && rest(C) === rest(DATA),
+    `${fmt(C.chassis.totalMassKg, 0)} kg, ${fmt(Math.max(...C.engine.powerCurve.map(([, v]) => v)), 0)} kW at the curve's peak`);
 }
 
 console.log('\n== Autopilot round Rwanda against the GT cars');

@@ -24,11 +24,12 @@ const tyreRadius = (axle: 'front' | 'rear') => C.tyreCompounds[C.compoundSlots.s
  * The GT-R's planning model for its lap-time line, braking zones, braking urgency and HUD target speed. Its aero at ρ
  * 1.06, as the GT3s' plans are: CL·A 2.09 m² (downforce 1.108 v², 65.5 % of it on the rear axle; 65-66 % read off the
  * running car at 120-260 km/h) and CD·A 0.535 m² (drag 0.284 v²); brake force and power at the wheels from the car's
- * data. Its grip per g of weight and downforce, on the flat at sea level on the tyres it leaves the pits on
- * (measure-ggv; mid-window, as the other ports' with no blankets in their data): 1.25 at 54 km/h falling to 1.07 at
- * 270 km/h, as the mod's tyres lose μ with load. A μ of 1.25 eased by that load sensitivity (the load factor n to the
- * power -0.41) follows it to within ≈2 %, under it. On the brakes its 65 % front bias locks the rears first, so the
- * braking μ, 1.26 on the same easing, is set so a stop from 200 km/h plans ≈1.5 % longer than the 111 m the car takes
+ * data. Its grip per g of weight and downforce, on the flat at sea level on the tyres it leaves the pits on and its
+ * balance of performance (measure-ggv; mid-window, as the other ports' with no blankets in their data; gt-bop.ts): 1.34
+ * at 54 km/h falling to 1.15 at 270 km/h, as the mod's tyres lose μ with load. A μ of 1.35 eased by that load
+ * sensitivity (the load factor n to the power -0.41) follows it to within ≈2.5 %, under it. On the brakes its 65 % front
+ * bias locks the rears first, so the braking μ, 1.26 on the same easing, plans a stop from 200 km/h 6 % longer than the
+ * 106 m the car takes, the margin its stops from lower speeds need, where that bias holds it to less
  * (scripts/verify/verify-nissan-gtr-gt1.ts)
  */
 export const NISSAN_GTR_GT1_PROFILE_CAR: SpeedProfileCarModel = {
@@ -37,7 +38,7 @@ export const NISSAN_GTR_GT1_PROFILE_CAR: SpeedProfileCarModel = {
   dragCoef: 0.284,
   rearDownforceShare: 0.655,
   rearWeightFraction: 1 - C.chassis.frontWeightFraction,
-  muLat: 1.25,
+  muLat: 1.35,
   muLong: 1.26,
   muLoadExp: 0.41,
   maxBrakeForceN:
@@ -68,14 +69,14 @@ export const NISSAN_GTR_GT1_SIM_PROFILE: CarSimProfile = {
   electronics: E,
   // No wing to trim [spec setup.ini]
   aeroPackagesDeg: { low_downforce: [0, 0], balanced: [0, 0], high_downforce: [0, 0] },
-  // Its grip on the flat per g of weight and downforce, from 54 to 126 km/h: 1.20-1.25 (measure-ggv, on the tyres it
-  // leaves the pits on)
-  padLateralMu: 1.22,
-  // The autopilot plans on 85 % of this and corners on 1.1 × that. It brakes at 1.28 g from 90 km/h to 1.82 g from
-  // 270 km/h at sea level (measure-ggv); this follows it within ≈3.5 %, under it, its aero part at ρ 1.06 and full from
-  // 240 km/h, where the car's braking levels off. From 54 km/h, where its bias holds it to 1.07 g, the 85 % plan stays
+  // Its grip on the flat per g of weight and downforce, from 54 to 126 km/h: 1.30-1.34 (measure-ggv, on the tyres it
+  // leaves the pits on and its balance of performance)
+  padLateralMu: 1.32,
+  // The autopilot plans on 85 % of this and corners on 1.1 × that. It brakes at 1.33 g from 90 km/h to 1.82 g from
+  // 270 km/h at sea level (measure-ggv); this follows it within ≈6 %, under it, its aero part at ρ 1.06 and full from
+  // 205 km/h, where the car's braking levels off. From 54 km/h, where its bias holds it to 1.12 g, the 85 % plan stays
   // under it
-  braking: { lowG: 1.19, aeroG: 0.535, refMs: 67 },
+  braking: { lowG: 1.17, aeroG: 0.515, refMs: 57 },
   // The M6's: the same steer ramp reads this car's understeer at 1.57-1.71°/g from 162 to 259 km/h against the M6's
   // 1.61-1.71 (scripts/lib/handling-tests.ts)
   understeerRadPerMs2: 0.0007,

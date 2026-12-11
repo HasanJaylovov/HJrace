@@ -35,6 +35,7 @@ import { deriveRainCompound } from '../f12026-car/F12026CarConfig';
 import { modBodyHeightM, modCornerStops } from '../mod-suspension';
 import { ABS_LEVEL_PEAK_SHARE } from '../abs-levels';
 import { tcLevelsForPeak, tcOneShare } from '../tc-levels';
+import { GT_BOP, withGtBop } from './gt-bop';
 
 /** Driveline efficiency of this model; the wheel torque curve is divided by it for crank torque */
 const DRIVELINE_EFFICIENCY = 0.92;
@@ -869,7 +870,8 @@ const TYRES = {
 /** Equivalent box 1.75 × 1.15 × 3.51 m [spec car.ini INERTIA, derived] */
 const box = (a: number, b: number) => (MASS / 12) * (a * a + b * b);
 
-export const PORSCHE_911_RSR_CONFIG = {
+/** The car as the mod's data has it, before its balance of performance (see `PORSCHE_911_RSR_CONFIG`) */
+export const PORSCHE_911_RSR_DATA_CONFIG = {
   screenName: 'Porsche 911 RSR',
   chassis: {
     // With driver, no fuel [spec TOTALMASS]
@@ -902,7 +904,7 @@ export const PORSCHE_911_RSR_CONFIG = {
     powerSteering: { steeringRatio: 11.5, deadbandNm: 2, rampNm: 15, maxRatio: 1.4, speedFadeMs: [20 / 3.6, 80 / 3.6] },
     // Its downforce and 42 mm trail load the rack a little past the M6's: at the GT3s' 600 Nm a RISE lap's p98 reads
     // 0.63, over the class's other cars (0.57-0.62). Full force at 620 Nm puts it at 0.61, a 150 km/h corner at 0.78 and
-    // parked at 30 % lock at 0.52 [est]
+    // parked at 30 % lock at 0.52 [est], on the mod's tyres; its balance of performance raises it with the grip (gt-bop.ts)
     ffbReferenceNm: 620,
     // The body's plan at barrier height, measured from porsche-911-rsr.glb (`scripts/cars/measure-car-plans.ts`): 4.59 m
     // long, 2.04 m wide
@@ -956,6 +958,13 @@ export const PORSCHE_911_RSR_CONFIG = {
     wet: 'PhysicsTyreCompound_GT3_Wet',
   },
 } satisfies CarPhysicsConfig;
+
+/**
+ * The car that races: its data with the GT class's balance of performance laid over it [bop] (`GT_BOP` in gt-bop.ts:
+ * its tyres' grip, to the pace of the class's quickest). The data stays as it is in
+ * `PORSCHE_911_RSR_DATA_CONFIG`, which the car's suite checks against the mod's files
+ */
+export const PORSCHE_911_RSR_CONFIG = withGtBop(PORSCHE_911_RSR_DATA_CONFIG, GT_BOP['porsche-911-rsr']);
 
 /** The rear Soft's peak brake and drive slip as the tyre model reads them (`nominalPeakBrakeSlip`, `nominalPeakDriveSlip`) */
 const PEAK_BRAKE_SLIP = 0.0892;

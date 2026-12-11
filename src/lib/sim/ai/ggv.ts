@@ -70,26 +70,26 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     // 450° of rim lock on its 15.3:1 rack, on a 2.39 m wheelbase
     lockKappa: Math.tan((450 / 15.3) * (Math.PI / 180)) / 2.39,
   },
-  // Measured 2026-12-10 on the soft slicks it starts on. Its braking on the AI's own ABS (autopilotAbs 3 on the car's switch
-  // positions): the tool's semi-pro preset brakes on the driver's ladder for a car with no ABS of its own, which stops it
-  // at 1.09 g from 54 km/h
+  // Measured 2026-12-11 on the soft slicks it starts on, on its balance of performance (gt-bop.ts: 12 % more grip than
+  // the mod's tyres). Its braking on the AI's own ABS (autopilotAbs 3 on the car's switch positions): the tool's
+  // semi-pro preset brakes on the driver's ladder for a car with no ABS of its own, which stops it at 1.11 g from 54 km/h
   'aston-vantage-gte': {
     speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
-    latG: [1.401, 1.46, 1.531, 1.651, 1.786, 1.992, 2.119, 2.192],
-    brakeG: [1.64, 1.69, 1.78, 1.85, 1.9, 1.96, 2.02, 2.1],
-    accelG: [0.757, 0.631, 0.458, 0.411, 0.282, 0.172, 0.051, -0.033],
+    latG: [1.549, 1.62, 1.701, 1.83, 1.98, 2.203, 2.351, 2.426],
+    brakeG: [1.665, 1.708, 1.806, 1.854, 1.903, 1.957, 2.017, 2.1],
+    accelG: [0.756, 0.638, 0.457, 0.412, 0.283, 0.173, 0.051, -0.033],
     // 240° of rim lock on its 15.5:1 rack, on a 2.72 m wheelbase
     lockKappa: Math.tan((240 / 15.5) * (Math.PI / 180)) / 2.72,
   },
-  // Measured 2026-12-10 on the mod's own tyre tables: it corners with the M6 at 54 km/h and 7-10 % over it from 200
-  // km/h, on the splitter and the diffuser. Without ABS it brakes on the stand-in ABS, held by its rear wheels at low
-  // speed: 30 % under the M6 at 54 km/h, level with it from 160. Braking measured again 2026-12-11 on its 67 % front
-  // bias (the data's 64 %: 1-4 % more under 130 km/h, the same above). It tops out near 285 km/h, so it slows at 85 m/s
+  // Measured 2026-12-11 on its balance of performance (gt-bop.ts: 13 % more grip than the mod's tyres) and its 67 %
+  // front bias: it corners 11 % over the M6 at 54 km/h and 15-23 % over it from 200 km/h, on the splitter and the
+  // diffuser. Without ABS it brakes on the stand-in ABS, held by its rear wheels at 54 km/h, level with the M6 from 160.
+  // It tops out near 285 km/h, so it slows at 85 m/s
   'porsche-911-rsr': {
     speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
-    latG: [1.37, 1.433, 1.5, 1.621, 1.759, 1.928, 2.116, 2.176],
-    brakeG: [1.047, 1.38, 1.518, 1.851, 1.927, 1.973, 2.026, 2.101],
-    accelG: [0.881, 0.624, 0.472, 0.354, 0.238, 0.131, 0.051, -0.417],
+    latG: [1.519, 1.593, 1.67, 1.793, 1.949, 2.142, 2.351, 2.404],
+    brakeG: [1.087, 1.756, 1.799, 1.877, 1.92, 1.967, 2.021, 2.095],
+    accelG: [0.877, 0.629, 0.498, 0.356, 0.236, 0.134, 0.051, -0.417],
     // 240° of rim lock on its 11.5:1 rack, on a 2.52 m wheelbase
     lockKappa: Math.tan((240 / 11.5) * (Math.PI / 180)) / 2.523,
   },
@@ -105,16 +105,16 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
     // 240° of rim lock on its 11.9:1 rack, on a 2.7 m wheelbase
     lockKappa: Math.tan((240 / 11.9) * (Math.PI / 180)) / 2.7,
   },
-  // Measured 2026-12-11 on the mod's data, on the tyres it leaves the pits on: mid-window warmth (80 °C) as the other
-  // ports' with no blankets in their data (2026-12-10's table was on the garage's 25 °C, 7-9 % softer). It corners 7-15 %
-  // under the M6 to 306 km/h (less downforce, more load-sensitive tyres) and brakes bias-limited at low speed (65 %
-  // front: the rears lock first) until its rear-heavy downforce loads them. It tops out at its 7250 rpm limiter near
-  // 273 km/h, so it slows at 75 and 85 m/s
+  // Measured 2026-12-11 on its balance of performance (gt-bop.ts: 9 % more grip than the mod's tyres), on the tyres it
+  // leaves the pits on: mid-window warmth (80 °C) as the other ports' with no blankets in their data. It corners with
+  // the M6 to 90 km/h and 3-8 % under it above (less downforce, more load-sensitive tyres) and brakes bias-limited at
+  // low speed (65 % front: the rears lock first) until its rear-heavy downforce loads them. It tops out at its 7250 rpm
+  // limiter near 273 km/h, so it slows at 75 and 85 m/s
   'nissan-gtr-gt1': {
     speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
-    latG: [1.274, 1.309, 1.342, 1.394, 1.466, 1.543, 1.653, 1.727],
-    brakeG: [1.074, 1.278, 1.391, 1.522, 1.649, 1.773, 1.82, 1.87],
-    accelG: [0.898, 0.844, 0.659, 0.505, 0.402, 0.306, -0.164, -0.25],
+    latG: [1.373, 1.415, 1.453, 1.507, 1.585, 1.669, 1.794, 1.871],
+    brakeG: [1.115, 1.327, 1.396, 1.634, 1.735, 1.771, 1.817, 1.868],
+    accelG: [1.003, 0.875, 0.661, 0.505, 0.403, 0.307, -0.167, -0.25],
     // 320° of rim lock on its 22.5:1 rack, on a 2.59 m wheelbase
     lockKappa: Math.tan((320 / 22.5) * (Math.PI / 180)) / 2.59,
   },
