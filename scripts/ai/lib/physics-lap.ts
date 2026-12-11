@@ -55,6 +55,13 @@ export interface PhysicsLap {
   wallHits: number;
   /** The hardest barrier impact over the timed lap: its speed into the wall (m/s; 0 without one, or on a car that reports none) */
   maxWallImpactMs: number;
+  /**
+   * Barrier contact while moving over the timed lap: the rise of the car's `wallContactS` channel, what race control
+   * judges (s; 0 on a car that reports none), and where each touch began (lap distance, m; offset from the centreline,
+   * m; speed, m/s), a touch being contact after half a second clear of the wall
+   */
+  wallContactS: number;
+  wallTouches: { s: number; n: number; speedMs: number }[];
   plan: AiDrivePlan;
   /** The lap was cut short (past its wall-clock `deadline`, or a hill climb's car that never left the grid): its time is Infinity */
   timedOut?: boolean;
@@ -66,6 +73,12 @@ export interface PhysicsLap {
   /** Gear at each AI grid point (NaN where not visited) */
   gear: Float64Array;
 }
+
+/**
+ * Called after every step of a physics lap with the car and the laps it has completed (0 on the run to the line, 1 on
+ * the timed lap): a suite following the car frame by frame, as the game's race control does
+ */
+export type PhysicsLapFrame = (car: SimulatorCar, laps: number, dtS: number) => void;
 
 /** Who drives a physics lap: `f1` is the f12026-car and `gt3` the AMG (the cars each line was made for), or any car by id */
 export type PhysicsLapCar = 'f1' | 'gt3' | VehicleModelId;
@@ -157,9 +170,9 @@ export function physicsLap(
   offsets: ArrayLike<number>,
   gripScale = 0.95,
   maxS?: number,
-  opts: { plan?: boolean; line?: RacingLineId; progress?: (done: number) => void; deadline?: number } = {}
+  opts: { plan?: boolean; line?: RacingLineId; progress?: (done: number) => void; deadline?: number; onFrame?: PhysicsLapFrame } = {}
 ): PhysicsLap {
-  if (!opts.line) return driveLap(track, root, line, offsets, gripScale, maxS, opts.plan !== false, opts.progress, opts.deadline);
+  if (!opts.line) return driveLap(track, root, line, offsets, gripScale, maxS, opts.plan !== false, opts.progress, opts.deadline, opts.onFrame);
   // The car on the line its offsets are, in everything it reads off its line (its own driver, its flying start, its
   // recovery): a road car takes the road line from the circuit's checks (`racingLineFor`), so for this lap its check
   // there reads as passed for the road line and failed for any other, then goes back to what it was
@@ -171,7 +184,7 @@ export function physicsLap(
   const was = road[vehicle];
   road[vehicle] = { ok: opts.line === 'road', physicsLapS: 0, planLapS: 0, wallHits: 0, offTrackFrames: 0, maxErrM: 0, checked: '' };
   try {
-    return driveLap(track, root, line, offsets, gripScale, maxS, opts.plan !== false, opts.progress, opts.deadline);
+    return driveLap(track, root, line, offsets, gripScale, maxS, opts.plan !== false, opts.progress, opts.deadline, opts.onFrame);
   } finally {
     if (had) road[vehicle] = was;
     else delete road[vehicle];
@@ -190,7 +203,8 @@ function driveLap(
   onPlan: boolean,
   progress?: (done: number) => void,
   /** Wall-clock time (Date.now()) the lap must end by, else it is cut short (the optimiser's `--time-limit`) */
-  deadline?: number
+  deadline?: number,
+  onFrame?: PhysicsLapFrame
 ): PhysicsLap {
   const t = aiTrackFor(track);
   const vehicle = physicsLapVehicle(line);
@@ -224,6 +238,8 @@ function driveLap(
   const gear = new Float64Array(t.n).fill(NaN);
   let laps = 0, prev = car.sMeters, lapStart = 0, time = 0, off = 0, maxErr = 0, sumErr = 0, cnt = 0;
   let walls = 0, lastWallMs = 0, prevVx = car.vxMs, inHit = false, maxImpact = 0;
+  let contactS = 0, prevContactS = car.telemetry.f12026?.wallContactS, lastTouchT = -Infinity;
+  const touches: PhysicsLap['wallTouches'] = [];
   let runS = Infinity;
   const dt = 1 / 120;
   // Progress for a caller reporting it (a long circuit's lap takes a while): the distance driven of the run in and
@@ -261,6 +277,7 @@ function driveLap(
       if (laps === 1) lapStart = time;
     }
     prev = s;
+    onFrame?.(car, laps, dt);
     if (p2p && laps === 1 && s >= p2p.finishS) {
       runS = time - lapStart;
       break;
@@ -272,6 +289,15 @@ function driveLap(
     lastWallMs = wall?.atMs ?? lastWallMs;
     const decelHit = !car.telemetry.f12026 && (car.vxMs - prevVx) / dt < -75;
     prevVx = car.vxMs;
+    // Contact while moving, as race control reads it: the channel's rise (a drop is the car placed again)
+    const cs = car.telemetry.f12026?.wallContactS;
+    const touched = cs !== undefined && prevContactS !== undefined && cs > prevContactS;
+    if (laps === 1 && touched) {
+      contactS += cs - (prevContactS as number);
+      if (time - lastTouchT > 0.5) touches.push({ s, n: car.lateralOffsetM, speedMs: car.vxMs });
+    }
+    if (touched) lastTouchT = time;
+    prevContactS = cs;
     if (laps === 1) {
       if (wall && wall.atMs !== lastSeenWallMs) maxImpact = Math.max(maxImpact, wall.speedMs);
       const i = ((Math.round(s / t.ds) % t.n) + t.n) % t.n;
@@ -288,7 +314,7 @@ function driveLap(
     }
     inHit = decelHit;
   }
-  const lap: PhysicsLap = { lapS: p2p ? runS : laps >= 2 ? time - lapStart : Infinity, offTrackFrames: off, maxErrM: maxErr, meanErrM: cnt ? sumErr / cnt : NaN, wallHits: walls, maxWallImpactMs: maxImpact, plan, n, v, t: tAt, gear };
+  const lap: PhysicsLap = { lapS: p2p ? runS : laps >= 2 ? time - lapStart : Infinity, offTrackFrames: off, maxErrM: maxErr, meanErrM: cnt ? sumErr / cnt : NaN, wallHits: walls, maxWallImpactMs: maxImpact, wallContactS: contactS, wallTouches: touches, plan, n, v, t: tAt, gear };
   if (timedOut) {
     lap.lapS = Infinity;
     lap.timedOut = true;

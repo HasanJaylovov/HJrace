@@ -1,8 +1,10 @@
 /**
- * How hard the cars hit the barriers on laps that should count: the board's hard-hit rule (src/lib/sim/wall-hit.ts) is
- * set above these. For each circuit, each car with a passing plan check (`metadata.aiPlans` / `aiPlansByLine`) drives a
+ * How hard the cars hit the barriers on laps that should count, and whether they touch one at all: the board's hard-hit
+ * rule (src/lib/sim/wall-hit.ts) is set above these, and race control's barrier rule (track-limits.ts: any contact
+ * while moving deletes a circuit's lap) needs the clean laps to touch none. For each circuit, each car with a passing plan check (`metadata.aiPlans` / `aiPlansByLine`) drives a
  * flying AI lap on the full physics (lib/physics-lap.ts) on the line the game gives it, and the hardest impact of the
- * timed lap is its speed into the wall. `--edge` drives the same cars on the line pushed out to the road's edge at every
+ * timed lap is its speed into the wall; its contact is the rise of the car's `wallContactS` channel over the lap, what
+ * race control reads, and each touch is listed where it began (lap distance, offset from the centreline). `--edge` drives the same cars on the line pushed out to the road's edge at every
  * corner exit (the outer wheels on or past the line, where a street circuit's walls stand), the brushes the rule must
  * leave alone; `--margin` sets how far inside the road's edge the car's centre then runs (0.6 m by default). `--own`
  * drives a car with no passing plan check on its own driver instead of leaving it out (circuits where no plan passed).
@@ -43,6 +45,9 @@ interface Row {
   lapS: number;
   wallHits: number;
   maxWallImpactMs: number;
+  /** Contact while moving over the timed lap (s), and where each touch began */
+  wallContactS: number;
+  wallTouches: { s: number; n: number; speedMs: number }[];
   offTrackFrames: number;
 }
 const rows: Row[] = [];
@@ -74,20 +79,24 @@ for (const trackId of tracks) {
       offsets[i] = Math.abs(n) > half - 2 ? Math.sign(n) * (half - margin) : n;
     }
     const lap = physicsLap(track, root, car, offsets, 0.95, undefined, { line, plan: onPlan });
-    const row: Row = { track: trackId, car, line, ...(onPlan ? {} : { ownDriver: true }), lapS: lap.lapS, wallHits: lap.wallHits, maxWallImpactMs: lap.maxWallImpactMs, offTrackFrames: lap.offTrackFrames };
+    const row: Row = { track: trackId, car, line, ...(onPlan ? {} : { ownDriver: true }), lapS: lap.lapS, wallHits: lap.wallHits, maxWallImpactMs: lap.maxWallImpactMs, wallContactS: lap.wallContactS, wallTouches: lap.wallTouches, offTrackFrames: lap.offTrackFrames };
     rows.push(row);
     console.log(
       `${trackId} · ${car} (${line}${edge ? `, edge ${margin} m` : ''}${onPlan ? '' : ', own driver'}): ${Number.isFinite(lap.lapS) ? `${lap.lapS.toFixed(2)} s` : 'did not finish'}, ` +
-        `${lap.wallHits} impacts, hardest ${lap.maxWallImpactMs.toFixed(2)} m/s${lap.maxWallImpactMs >= HARD_WALL_HIT_MS ? '  HARD' : ''}, ${lap.offTrackFrames} off-track frames`
+        `${lap.wallHits} impacts, hardest ${lap.maxWallImpactMs.toFixed(2)} m/s${lap.maxWallImpactMs >= HARD_WALL_HIT_MS ? '  HARD' : ''}, ` +
+        `contact ${lap.wallContactS.toFixed(3)} s${lap.wallTouches.length ? `  TOUCHED at ${lap.wallTouches.map((w) => `${w.s.toFixed(0)} m (${w.n.toFixed(2)} m, ${(w.speedMs * 3.6).toFixed(0)} km/h)`).join(', ')}` : ''}, ` +
+        `${lap.offTrackFrames} off-track frames`
     );
   }
 }
 const finished = rows.filter((r) => Number.isFinite(r.lapS));
 const hard = finished.filter((r) => r.maxWallImpactMs >= HARD_WALL_HIT_MS);
 const worst = finished.reduce((m, r) => Math.max(m, r.maxWallImpactMs), 0);
+const touched = finished.filter((r) => r.wallContactS > 0);
 console.log(
   `\n${finished.length} finished laps (${rows.length - finished.length} not finished), ${finished.filter((r) => r.wallHits > 0).length} with any impact, ` +
-    `hardest ${worst.toFixed(2)} m/s; ${hard.length} at or over ${HARD_WALL_HIT_MS} m/s${hard.length ? `: ${hard.map((r) => `${r.track}/${r.car}`).join(', ')}` : ''}`
+    `hardest ${worst.toFixed(2)} m/s; ${hard.length} at or over ${HARD_WALL_HIT_MS} m/s${hard.length ? `: ${hard.map((r) => `${r.track}/${r.car}`).join(', ')}` : ''}; ` +
+    `${touched.length} touching a barrier (race control deletes those)${touched.length ? `: ${touched.map((r) => `${r.track}/${r.car} ${r.wallContactS.toFixed(3)} s`).join(', ')}` : ''}`
 );
 if (opt('json', '')) writeFileSync(opt('json', ''), JSON.stringify({ edge, margin: edge ? margin : undefined, threshold: HARD_WALL_HIT_MS, rows }, null, 1));
 process.exit(0);
