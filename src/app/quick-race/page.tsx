@@ -22,47 +22,129 @@ const formatTime = (seconds: number) => {
 
 function makeCar(paintColor = 0xcaff00): THREE.Group {
   const car = new THREE.Group();
-  const paint = new THREE.MeshStandardMaterial({ color: paintColor, metalness: 0.72, roughness: 0.25 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x10151b, metalness: 0.25, roughness: 0.72 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x152c3a, metalness: 0.55, roughness: 0.18 });
-  const light = new THREE.MeshStandardMaterial({ color: 0xf4f7ff, emissive: 0xb9d8ff, emissiveIntensity: 1.8 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.58, 4.25), paint);
-  body.position.y = 0.78;
-  body.castShadow = true;
-  car.add(body);
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.68, 1.95), glass);
-  cabin.position.set(0, 1.34, -0.12);
+  const paint = new THREE.MeshStandardMaterial({ color: paintColor, metalness: 0.78, roughness: 0.22 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x10151b, metalness: 0.35, roughness: 0.62 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0x102b3b, metalness: 0.25, roughness: 0.12, transparent: true, opacity: 0.88, clearcoat: 1 });
+  const chrome = new THREE.MeshStandardMaterial({ color: 0x9da8b0, metalness: 0.9, roughness: 0.2 });
+  const headlamp = new THREE.MeshStandardMaterial({ color: 0xeaf6ff, emissive: 0x9bcfff, emissiveIntensity: 2.2 });
+  const tailLamp = new THREE.MeshStandardMaterial({ color: 0x8e1018, emissive: 0xff1828, emissiveIntensity: 1.5 });
+
+  // Sculpted one-piece road-car shell: front is +Z, roof and bonnet have a real silhouette.
+  const shellShape = new THREE.Shape();
+  shellShape.moveTo(-0.78, 0.48);
+  shellShape.lineTo(-0.98, 0.56);
+  shellShape.lineTo(-1.02, 0.88);
+  shellShape.quadraticCurveTo(-0.98, 1.02, -0.78, 1.04);
+  shellShape.lineTo(0.78, 1.04);
+  shellShape.quadraticCurveTo(0.98, 1.02, 1.02, 0.88);
+  shellShape.lineTo(0.98, 0.56);
+  shellShape.lineTo(0.78, 0.48);
+  shellShape.close();
+  const shell = new THREE.Mesh(new THREE.ExtrudeGeometry(shellShape, {
+    depth: 4.55, bevelEnabled: true, bevelSegments: 3, steps: 1, bevelSize: 0.075, bevelThickness: 0.07,
+  }), paint);
+  shell.position.z = -2.275;
+  shell.castShadow = true;
+  shell.receiveShadow = true;
+  car.add(shell);
+
+  // Bonnet, boot and lower bumpers create distinct planes instead of a single box.
+  const bonnet = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.1, 1.05), paint);
+  bonnet.position.set(0, 1.075, 1.48);
+  car.add(bonnet);
+  const boot = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.09, 0.72), paint);
+  boot.position.set(0, 1.075, -1.82);
+  car.add(boot);
+  const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.2, 0.22), dark);
+  frontBumper.position.set(0, 0.56, 2.25);
+  car.add(frontBumper);
+  const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.18, 0.2), dark);
+  rearBumper.position.set(0, 0.57, -2.27);
+  car.add(rearBumper);
+
+  // Tapered cabin with separate panoramic glazing.
+  const cabinShape = new THREE.Shape();
+  cabinShape.moveTo(-0.73, 1.02);
+  cabinShape.lineTo(-0.59, 1.63);
+  cabinShape.quadraticCurveTo(-0.52, 1.77, -0.34, 1.78);
+  cabinShape.lineTo(0.34, 1.78);
+  cabinShape.quadraticCurveTo(0.52, 1.77, 0.59, 1.63);
+  cabinShape.lineTo(0.73, 1.02);
+  cabinShape.close();
+  const cabin = new THREE.Mesh(new THREE.ExtrudeGeometry(cabinShape, {
+    depth: 2.05, bevelEnabled: true, bevelSegments: 2, steps: 1, bevelSize: 0.035, bevelThickness: 0.035,
+  }), glass);
+  cabin.position.z = -1.05;
   cabin.castShadow = true;
   car.add(cabin);
-  const hood = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.12, 1.2), paint);
-  hood.position.set(0, 1.04, 1.35);
-  car.add(hood);
-  const front = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.12, 0.12), dark);
-  front.position.set(0, 0.63, 2.12);
-  car.add(front);
-  for (const x of [-0.72, 0.72]) {
-    const headlight = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.06), light);
-    headlight.position.set(x, 0.88, 2.15);
-    car.add(headlight);
+
+  // Side window pillars and trim.
+  for (const side of [-1, 1]) {
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.48, 1.72), dark);
+    sill.position.set(side * 0.755, 1.39, -0.05);
+    car.add(sill);
+    const mirrorStem = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.2), dark);
+    mirrorStem.position.set(side * 0.91, 1.32, 0.83);
+    car.add(mirrorStem);
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.15, 0.24), paint);
+    mirror.position.set(side * 1.0, 1.39, 0.82);
+    car.add(mirror);
+    const sideSkirt = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 2.7), dark);
+    sideSkirt.position.set(side * 0.97, 0.48, -0.05);
+    car.add(sideSkirt);
   }
-  for (const x of [-1.04, 1.04]) {
-    for (const z of [-1.38, 1.38]) {
-      const wheel = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.43, 0.43, 0.25, 16),
-        new THREE.MeshStandardMaterial({ color: 0x080a0d, roughness: 0.94 }),
-      );
-      wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(x, 0.47, z);
-      wheel.castShadow = true;
-      car.add(wheel);
+
+  // Front grille, intake and slim LED lamps.
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.2, 0.045), dark);
+  grille.position.set(0, 0.76, 2.29);
+  car.add(grille);
+  for (const x of [-0.67, 0.67]) {
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.14, 0.075), headlamp);
+    lamp.position.set(x, 0.94, 2.25);
+    car.add(lamp);
+    const fog = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.07, 0.06), headlamp);
+    fog.position.set(x * 1.23, 0.62, 2.25);
+    car.add(fog);
+    const rear = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.13, 0.07), tailLamp);
+    rear.position.set(x, 0.91, -2.28);
+    car.add(rear);
+  }
+
+  // Four rubber tyres, alloy rims, hubs and subtle wheel-arch lips.
+  for (const x of [-1.0, 1.0]) {
+    for (const z of [-1.42, 1.42]) {
+      const tyre = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.43, 0.27, 24), new THREE.MeshStandardMaterial({ color: 0x07090c, roughness: 0.96 }));
+      tyre.rotation.z = Math.PI / 2;
+      tyre.position.set(x, 0.48, z);
+      tyre.castShadow = true;
+      car.add(tyre);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.245, 0.285, 20), chrome);
+      rim.rotation.z = Math.PI / 2;
+      rim.position.set(x * 1.015, 0.48, z);
+      car.add(rim);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.3, 16), dark);
+      hub.rotation.z = Math.PI / 2;
+      hub.position.set(x * 1.02, 0.48, z);
+      car.add(hub);
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(0.49, 0.045, 8, 28, Math.PI), dark);
+      arch.rotation.set(Math.PI / 2, 0, Math.PI);
+      arch.position.set(x * 0.88, 0.48, z);
+      car.add(arch);
     }
   }
-  const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.12, 0.36), dark);
-  spoiler.position.set(0, 1.45, -1.86);
-  car.add(spoiler);
+
+  // Exhaust tips and a restrained rear diffuser.
+  for (const x of [-0.62, 0.62]) {
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.16, 12), chrome);
+    exhaust.rotation.x = Math.PI / 2;
+    exhaust.position.set(x, 0.48, -2.34);
+    car.add(exhaust);
+  }
+  const diffuser = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 0.3), dark);
+  diffuser.position.set(0, 0.42, -2.2);
+  car.add(diffuser);
   return car;
 }
-
 function makeTrack(scene: THREE.Scene) {
   const grass = new THREE.Mesh(
     new THREE.PlaneGeometry(700, 520),
