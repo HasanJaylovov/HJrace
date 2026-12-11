@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { PointerEvent } from "react";
 import * as THREE from "three";
 
 type DriveInput = { throttle: boolean; brake: boolean; left: boolean; right: boolean };
@@ -123,6 +124,8 @@ function makeTrack(scene: THREE.Scene) {
 export default function QuickRacePage() {
   const mountRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<DriveInput>({ throttle: false, brake: false, left: false, right: false });
+  const pausedRef = useRef(false);
+  useEffect(() => { pausedRef.current = paused; }, [paused]);
   const [speed, setSpeed] = useState(0);
   const [lap, setLap] = useState(0);
   const [lapTime, setLapTime] = useState(0);
@@ -185,7 +188,7 @@ export default function QuickRacePage() {
       if (disposed) return;
       raf = requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.04);
-      if (!paused) {
+      if (!pausedRef.current) {
         elapsed += dt;
         lapElapsed += dt;
         const input = inputRef.current;
@@ -250,7 +253,7 @@ export default function QuickRacePage() {
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [quality, paused]);
+  }, [quality]);
 
   useEffect(() => {
     const set = (key: keyof DriveInput, value: boolean) => { inputRef.current[key] = value; };
@@ -276,7 +279,7 @@ export default function QuickRacePage() {
     return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
   }, []);
 
-  const hold = (key: keyof DriveInput, value: boolean) => (event: React.PointerEvent<HTMLButtonElement>) => {
+  const hold = (key: keyof DriveInput, value: boolean) => (event: PointerEvent<HTMLButtonElement>) => {
     event.preventDefault();
     inputRef.current[key] = value;
   };
