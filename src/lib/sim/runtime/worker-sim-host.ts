@@ -122,12 +122,13 @@ export function startSimWorker(opts: { startTimeoutMs?: number } = {}): WorkerTr
       startTimer = null;
       listeners.clear();
       waiting.clear();
-      if (failed !== null || closed) {
+      // A second call while the first waits for the wheel stop leaves the ending to it
+      if (closed) return;
+      closed = true;
+      if (failed !== null) {
         worker.terminate();
-        closed = true;
         return;
       }
-      closed = true;
       // A wheel driven from the worker keeps its last force unless the worker stops it: terminating at once would
       // drop the stop unrun (a terminated worker runs none of its queued messages). The worker answers the ping
       // after both commands, so it ends on that answer, or after DISPOSE_STOP_WAIT_MS if none comes
