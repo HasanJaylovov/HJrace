@@ -6,7 +6,6 @@
  *   - a car running wide on either side of the lap, 1 to 6 m past the road edge, is never in the lane except where the
  *     lane leaves that side of the road (the entry);
  *   - the speed-limit zone is the circuit's own (its pit lines, `PIT_LIMIT_LINES`), and every real pit box is in it;
- *     at Chang and Okayama the limiter is on from the start of the entry road (`LIMIT_FROM_ENTRY_ROAD`) to the exit line;
  *   - a car down the lane 1.5 m either side of its centreline stays in it from where it joins to the pit exit line;
  *   - with the circuit's model on disk: no wall crosses the lane, the boxes and the ground beside the lane end in a wall,
  *     down the speed-limit zone the ground is pit lane, at the drawn road's height (no car riding over it or sunk in),
@@ -41,12 +40,6 @@ import { createAmgGt3Sim } from "../../src/lib/sim/gt3/AmgGt3Sim";
 import { loadTrackGeometry, trackModelFiles } from "../lib/glb-geometry";
 
 const NO_PIT_LANE = new Set(["borgloh", "goodwood", "dunsfold", "spielberg_inner", "speedvegas_kart"]);
-/**
- * Circuits whose pit limit starts at the start of the entry road (`fromEntryRoad`), not at the entry line 280-350 m
- * down it: the limiter is on within `ENTRY_ROAD_LIMITER_M` of where the lane leaves the lap's road
- */
-const LIMIT_FROM_ENTRY_ROAD = new Set(["chang", "okayama", "okayama_drift", "okayama_piper"]);
-const ENTRY_ROAD_LIMITER_M = 20;
 const args = process.argv.slice(2);
 const verbose = args.includes("--verbose");
 const dirAt = args.indexOf("--dir");
@@ -140,16 +133,10 @@ for (const id of ids) {
     const a = lane.nearestLaneM(lines.start[0], lines.start[1]).laneM;
     const b = lane.nearestLaneM(lines.end[0], lines.end[1]).laneM;
     const want = [Math.max(lane.leaveM, a), Math.min(lane.rejoinM, b)];
-    // A limit from the entry road starts before its line (checked down the lane below)
-    const startOff = !lines.fromEntryRoad && Math.abs(lane.limitStartM - want[0]) > 1;
-    if (startOff || Math.abs(lane.limitEndM - want[1]) > 1) {
+    if (Math.abs(lane.limitStartM - want[0]) > 1 || Math.abs(lane.limitEndM - want[1]) > 1) {
       zoneOff = true;
       fail(id, `limit zone ${lane.limitStartM.toFixed(1)}-${lane.limitEndM.toFixed(1)} m, its pit lines are at ${want[0].toFixed(1)}-${want[1].toFixed(1)} m`);
     }
-  }
-  if (LIMIT_FROM_ENTRY_ROAD.has(id) !== Boolean(lines?.fromEntryRoad)) {
-    zoneOff = true;
-    fail(id, `the pit limit ${lines?.fromEntryRoad ? "starts at the entry road" : "starts at the pit entry line"}, not ${LIMIT_FROM_ENTRY_ROAD.has(id) ? "at the entry road" : "at its line"}`);
   }
   if (lines && lane.limitKmh !== lines.kmh) {
     zoneOff = true;
@@ -205,15 +192,6 @@ for (const id of ids) {
   if (inZoneM < zoneLen * 0.9) fail(id, `in the limit zone for ${inZoneM} of its ${Math.round(zoneLen)} m`);
   if (back > 0) fail(id, `lap position went back ${back} times down the lane`);
   if (crossings > 1) fail(id, `crossed the line ${crossings} times down the lane`);
-  // From the start of the entry road (where the lane leaves the lap's road) the limiter is on, out to the pit exit line
-  if (LIMIT_FROM_ENTRY_ROAD.has(id)) {
-    const onIn = limiterOnAt === null ? null : limiterOnAt - lane.leaveM;
-    if (onIn === null || onIn > ENTRY_ROAD_LIMITER_M)
-      fail(id, `the pit limiter comes on ${onIn === null ? "nowhere" : `${onIn.toFixed(0)} m`} down the entry road, not within ${ENTRY_ROAD_LIMITER_M} m`);
-    else if (limiterOffAt === null || limiterOffAt < lane.limitEndM)
-      fail(id, `the pit limiter goes off at lane ${limiterOffAt ?? "-"} m, not at the pit exit line (${lane.limitEndM.toFixed(0)} m)`);
-    else if (verbose) console.log(`ok    ${id}: the pit limiter is on from ${onIn.toFixed(0)} m down the entry road to the pit exit line`);
-  }
   // 1 m either side of the centreline (a car not glued to it) the car stays in the lane from where it joins to the exit
   // line, even where the lane runs along the road's edge
   let dropped = "";
