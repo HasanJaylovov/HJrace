@@ -146,6 +146,18 @@ import {
 
 const clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
 const EMPTY_AI_INPUTS = Object.freeze({});
+
+/**
+ * An AI car on the grid of a race: off a qualifying tyre (`SimulatorCar.qualifyingCompound`, a lap or two of grip) and
+ * onto the next dry compound its data fills
+ */
+function offQualifyingTyres(sim: SimulatorCar): void {
+  const q = sim.qualifyingCompound;
+  if (!q || sim.tireCompound !== q) return;
+  const slots = sim.tyreCompounds ?? [];
+  const next = slots[slots.indexOf(q) + 1];
+  if (next && next !== 'intermediate' && next !== 'wet') sim.tireCompound = next;
+}
 const _aiSampleBuf = createTrackSampleBuffer();
 /**
  * Samples read at once and dropped, one buffer per use so none overwrites a sample another still reads: planTraffic's
@@ -1883,6 +1895,7 @@ export class AiOpponentField implements AiRace {
       car.lodDwellS = 0;
       sim.aiPhysicsLod?.(1);
       sim.resetToStartGrid(!opts.standing, car.gridSlot, opts.standing ? undefined : opts.fieldSize, true);
+      offQualifyingTyres(sim);
       sim.aiLineBiasM = 0;
       sim.aiSpeedCapMs = Infinity;
       sim.aiErsIntent = null;
@@ -2351,6 +2364,7 @@ export class AiOpponentField implements AiRace {
       car.ai?.aiPhysicsLod?.(1);
       car.sim.resetToStartGrid(!standing, car.gridSlot, standing ? undefined : this.cars.length, true);
       if (car.ai) {
+        offQualifyingTyres(car.ai);
         car.ai.aiLineBiasM = 0;
         car.ai.aiSpeedCapMs = Infinity;
         car.ai.aiErsIntent = null;
@@ -5263,7 +5277,8 @@ export class AiOpponentField implements AiRace {
       const fresh = alt.find((c) => !car.compoundsUsed.has(c));
       if (fresh) pick = fresh;
     }
-    return pick;
+    // Never its qualifying tyre for a stint
+    return pick === car.sim.qualifyingCompound ? 'medium' : pick;
   }
 
   /**

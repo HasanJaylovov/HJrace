@@ -2900,6 +2900,11 @@ export class F12026CarSim implements SimulatorCar {
     return carCompoundSlots(this.config.compoundSlots);
   }
 
+  /** Its qualifying tyre's slot, which an AI car doesn't race on (`CarPhysicsConfig.qualifyingSlot`) */
+  get qualifyingCompound(): TireCompound | undefined {
+    return this.config.qualifyingSlot;
+  }
+
   /** A cold pressure at the tyres' own reference temperature as the setup sheet states it, and back */
   private setupPsi(psi: number, toSheet: boolean): number {
     const sheetC = this.profile.setupPressureRefC;

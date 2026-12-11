@@ -1157,6 +1157,7 @@ export function createTyreRuntime(compound: TyresCompoundData, rear = false): Ty
         camberData: { ...compound.camberData, ...o.camberData },
         pressureData: { ...compound.pressureData, ...o.pressureData },
         thermalData: o.thermalData ? { ...compound.thermalData, ...o.thermalData } : compound.thermalData,
+        wear: o.wear ?? compound.wear,
       }
     : compound;
   const model = data.modelData;
@@ -1208,11 +1209,15 @@ export function createTyreRuntime(compound: TyresCompoundData, rear = false): Ty
  * lost `WEAR_CLIFF_MIN_LOSS` of its best grip, the curve onward loses grip `WEAR_CLIFF_RATE_RATIO` times as fast as it
  * did on average from its best to there (the steady wear gives way), and at least `WEAR_CLIFF_MIN_LOSS` more is still
  * to lose (a cliff, not the last percent of a long, gentle tread). A curve with no such point wears gradually to its
- * end, and gives the stop call worn tyres always had, at `WEAR_NO_CLIFF_SHARE`
+ * end, and gives the stop call worn tyres always had, at `WEAR_NO_CLIFF_SHARE`. Either way the call comes no later than
+ * where the tread has lost `WEAR_STOP_MAX_LOSS` of its best grip: a short-lived tyre that loses its grip steadily (the
+ * Audi R8 Hypercar's qualifier, 20 % gone by a third of its tread) has no cliff, and at 70 % it has a quarter of its
+ * grip left
  */
 const WEAR_CLIFF_RATE_RATIO = 3;
 const WEAR_CLIFF_MIN_LOSS = 0.03;
 const WEAR_NO_CLIFF_SHARE = 0.7;
+const WEAR_STOP_MAX_LOSS = 0.2;
 
 /**
  * The share of its tread a band has worn where the compound's grip cliff starts (see `WEAR_CLIFF_RATE_RATIO`): `curve`
@@ -1226,6 +1231,25 @@ export function wearCliffShare(curve?: ReadonlyArray<readonly [number, number]>)
   } else {
     for (let i = 0; i <= 100; i++) pts.push([i / 100, wearGripMultiplier(i / 100)]);
   }
+  return Math.min(gripCliffShare(pts), gripLossShare(pts, WEAR_STOP_MAX_LOSS));
+}
+
+/** Where a grip-against-wear curve (shares of tread and of grip) first falls `loss` below its best so far; 1: never */
+function gripLossShare(pts: ReadonlyArray<readonly [number, number]>, loss: number): number {
+  let best = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [x, g] = pts[i];
+    const floor = best * (1 - loss);
+    if (i > 0 && g < floor) {
+      const [x0, g0] = pts[i - 1];
+      return x0 + ((g0 - floor) / Math.max(1e-9, g0 - g)) * (x - x0);
+    }
+    best = Math.max(best, g);
+  }
+  return 1;
+}
+
+function gripCliffShare(pts: ReadonlyArray<readonly [number, number]>): number {
   let best = 0;
   let bestAt = 0;
   for (let i = 0; i + 1 < pts.length; i++) {
@@ -5884,8 +5908,10 @@ export class VehiclePhysics {
       let limited = underShaftLimit(tIce, tK, capNm, motorGivesWay);
       tIce = limited[0];
       tK = limited[1];
-      // The split's torques without the cut, under the same limit
-      limited = underShaftLimit(tIceUncut, tKUncut, capNm, motorGivesWay);
+      // The split's torques without the cut, under the same limit, the engine giving way: the motor's share the traction
+      // control reckons with is its whole deployment even where it gives way, since it fills back whatever the cut takes
+      // off the engine under the limit (the cut would otherwise fall short of what the traction control asked for)
+      limited = underShaftLimit(tIceUncut, tKUncut, capNm, false);
       tIceUncut = limited[0];
       tKUncut = limited[1];
     }
