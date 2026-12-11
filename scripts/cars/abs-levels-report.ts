@@ -9,9 +9,9 @@
  *   ABS_REPORT_LEVELS=0,1,2,3,4 npx tsx scripts/cars/abs-levels-report.ts (other levels)
  *   ABS_REPORT_BUMP=0.5 npx tsx scripts/cars/abs-levels-report.ts         (ripples at half the height)
  *
- * - high     a straight stop from the class's top braking speed (F1 250, GT3, Hypercar and prototype 220, classic 200, road 150,
- *            kart 90 km/h) to 5 km/h, brake pedal fully down, steering straight
- * - low      the same from 100 km/h (road 80, kart 50)
+ * - high     a straight stop from the class's top braking speed (F1 250, GT3, Hypercar and prototype 220, stock and
+ *            classic 200, road 150, Formula Student 95, kart 90 km/h) to 5 km/h, brake pedal fully down, steering straight
+ * - low      the same from 100 km/h (road 80, Formula Student and kart 50)
  * - trail    through the class's fast corner at 60 % of the car's grip, then the pedal fully down for 1.2 s with the
  *            steering held: braking into a corner
  * - bumpy    the high-speed stop over a rippled braking zone (12 mm over 3.2 m and 6 mm over 1.1 m)
@@ -25,7 +25,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { createFlatTestTrack } from "../lib/flat-track";
-import { VEHICLE_CLASS_OF } from "../../src/lib/cars/vehicle-class";
+import { VEHICLE_CLASS_OF, type VehicleClassId } from "../../src/lib/cars/vehicle-class";
 import type { TireCompound, VehicleModelId } from "../../src/types/f1";
 import type { BuiltTrackData } from "../../src/lib/track-data";
 import type { CarElectronicsProfile, F12026CarSim } from "../../src/lib/sim/f12026-car/F12026CarSim";
@@ -59,7 +59,16 @@ function rippled(track: BuiltTrackData, scale = 1): BuiltTrackData {
 const bumpy = rippled(createFlatTestTrack(30_000, 3000), Number(process.env.ABS_REPORT_BUMP ?? 1));
 
 /** Top braking speed and the low one (km/h) per class */
-const STOPS: Record<string, [number, number]> = { f1: [250, 100], gt3: [220, 100], hypercar: [220, 100], proto: [220, 100], classic: [200, 100], road: [150, 80] };
+const STOPS: Record<VehicleClassId, [number, number]> = {
+  f1: [250, 100],
+  gt3: [220, 100],
+  hypercar: [220, 100],
+  proto: [220, 100],
+  stock: [200, 100],
+  classic: [200, 100],
+  road: [150, 80],
+  fs: [95, 50],
+};
 export const stopsOf = (id: VehicleModelId): [number, number] => (id === "ka100" ? [90, 50] : STOPS[VEHICLE_CLASS_OF[id]]);
 
 /** The sim's state the report reads */
