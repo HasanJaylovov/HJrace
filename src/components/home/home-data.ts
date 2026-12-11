@@ -35,7 +35,7 @@ export interface HomeLayout {
   turns: number;
   /** Where its model comes from, as the game grades it (track-registry `quality`) */
   quality: CircuitQuality;
-  /** null when the outlines file has none for it (`npm run home-outlines`) */
+  /** Present initially only for the default layout (other layouts load on demand via `useCircuitOutlines`), or null when none exists */
   outline: LapOutline | null;
 }
 
@@ -93,8 +93,8 @@ export interface HomeCar {
   thumb: string | null;
   /** Where this car persists its chosen livery: player settings (`liveryId`) or per-car skins (`librecorsa.carSkins`) */
   liveryStore?: "settings" | "skin";
-  /** Liveries or mod skins available for this car (empty when a car keeps a single factory paint) */
-  liveries: HomeLivery[];
+  /** How many liveries or mod skins this car has (0 when a car keeps a single factory paint); records load on demand via `useCarLiveries` */
+  liveryCount: number;
   /** Where its 3D body comes from */
   source: ModelSource;
   /** The modder who gave permission for it to be included (CREDITS.md), shown on the Home tab; null otherwise */

@@ -39,6 +39,8 @@ const ROOT = path.resolve(__dirname, "../..");
 const FORBIDDEN = new Set([
   "src/lib/settings/player-settings.ts",
   "src/lib/input/device-input.ts",
+  "src/lib/cars/car-registry.ts",
+  "src/lib/track-data.ts",
 ]);
 
 function resolveLocalImport(fromFile: string, specifier: string): string | null {
