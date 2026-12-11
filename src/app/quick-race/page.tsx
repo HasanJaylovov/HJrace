@@ -39,7 +39,7 @@ function makeCar(paintColor = 0xcaff00): THREE.Group {
   shellShape.quadraticCurveTo(0.98, 1.02, 1.02, 0.88);
   shellShape.lineTo(0.98, 0.56);
   shellShape.lineTo(0.78, 0.48);
-  shellShape.close();
+  shellShape.lineTo(-0.78, 0.48);
   const shell = new THREE.Mesh(new THREE.ExtrudeGeometry(shellShape, {
     depth: 4.55, bevelEnabled: true, bevelSegments: 3, steps: 1, bevelSize: 0.075, bevelThickness: 0.07,
   }), paint);
@@ -70,7 +70,7 @@ function makeCar(paintColor = 0xcaff00): THREE.Group {
   cabinShape.lineTo(0.34, 1.78);
   cabinShape.quadraticCurveTo(0.52, 1.77, 0.59, 1.63);
   cabinShape.lineTo(0.73, 1.02);
-  cabinShape.close();
+  cabinShape.lineTo(-0.73, 1.02);
   const cabin = new THREE.Mesh(new THREE.ExtrudeGeometry(cabinShape, {
     depth: 2.05, bevelEnabled: true, bevelSegments: 2, steps: 1, bevelSize: 0.035, bevelThickness: 0.035,
   }), glass);
