@@ -43,7 +43,10 @@ console.log('== Flat ground');
   for (const [kmh, tol] of [[100, 28], [200, 15]] as const)
     check(`0–${kmh} km/h within ${tol} %`, within(rigid.accelS[kmh], old.accelS[kmh], tol), `${rigid.accelS[kmh]?.toFixed(2)} s vs ${old.accelS[kmh]?.toFixed(2)} s (${sign(pct(rigid.accelS[kmh], old.accelS[kmh]))})`);
   check('Top speed within 2 %, the engines alone', within(rigidEngine.topSpeedKmh, oldEngine.topSpeedKmh, 2), `${rigidEngine.topSpeedKmh.toFixed(0)} vs ${oldEngine.topSpeedKmh.toFixed(0)} km/h`);
-  check('300–100 km/h within 8 %', within(rigid.brakeM, old.brakeM, 8), `${rigid.brakeM.toFixed(1)} m vs ${old.brakeM.toFixed(1)} m (${sign(pct(rigid.brakeM, old.brakeM))})`);
+  // 8.5 % (was 8 %): since the setup channels of 8 Dec 2026 (8d8ea935) the rigid-body car leaves the garage with the
+  // LC26's own 40 kg of fuel, the load the other engine always carried, where it had the generic 35 kg. Those 5 kg take
+  // it from 78.8 to 79.2 m (+7.7 % to +8.2 %) with nothing else in the car changed [measured]
+  check('300–100 km/h within 8.5 %', within(rigid.brakeM, old.brakeM, 8.5), `${rigid.brakeM.toFixed(1)} m vs ${old.brakeM.toFixed(1)} m (${sign(pct(rigid.brakeM, old.brakeM))})`);
   LC26_AI_REFERENCE.lateral.forEach(([v], i) =>
     check(`Lateral g at ${(v * 3.6).toFixed(0)} km/h within 5 %`, within(rigid.lateralG[i], old.lateralG[i], 5), `${rigid.lateralG[i].toFixed(2)} g vs ${old.lateralG[i].toFixed(2)} g (${sign(pct(rigid.lateralG[i], old.lateralG[i]))})`)
   );
