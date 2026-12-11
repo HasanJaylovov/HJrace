@@ -39,3 +39,23 @@ func TestFolderDialogCommand(t *testing.T) {
 		t.Errorf("none: %s", name)
 	}
 }
+
+func TestFolderDialogCancelled(t *testing.T) {
+	if !folderDialogCancelled("linux", 1, "") {
+		t.Error("linux exit 1 should count as cancel")
+	}
+	for _, code := range []int{-1, 2, 5, 127, 255} {
+		if folderDialogCancelled("linux", code, "") {
+			t.Errorf("linux exit %d should be an error, not cancel", code)
+		}
+	}
+	if !folderDialogCancelled("darwin", 1, "execution error: User canceled. (-128)") {
+		t.Error("darwin -128 should count as cancel")
+	}
+	if folderDialogCancelled("darwin", 1, "execution error: some other failure") {
+		t.Error("darwin non-128 error should not count as cancel")
+	}
+	if folderDialogCancelled("darwin", -1, "(-128)") {
+		t.Error("darwin signal kill should not count as cancel")
+	}
+}
