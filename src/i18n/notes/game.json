@@ -341,7 +341,6 @@
   "trackLimits.courseCutPenalty": "Banner: a course cut costs a time penalty. {seconds}: e.g. '5.0'; s = seconds.",
   "trackLimits.secondsGained": "Banner detail: time gained by the cut. {seconds}: e.g. '1.3'.",
   "trackLimits.wallDeleted": "Banner: the car touched a wall or barrier while moving, so the lap no longer counts.",
-  "trackLimits.rodeWallBeforeLine": "Banner detail: the car rode along the wall just before the finish line.",
   "trackLimits.touchedBarrierBeforeLine": "Banner detail: the car touched a barrier just before the finish line (so this new lap does not count either).",
   "trackLimits.limitsDeleted": "Banner: the car went beyond the track limits (all four wheels off the track), so the lap no longer counts.",
   "trackLimits.offBeforeLine": "Banner detail: the car went off the track just before the finish line.",
