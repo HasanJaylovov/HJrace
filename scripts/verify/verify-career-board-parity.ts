@@ -96,7 +96,7 @@ check(`rounds missing version 2 fields: ${total.missingFields}`, total.missingFi
 check(`race settings changed between rounds: ${total.settingsChanged} times`, total.settingsChanged >= 20);
 check(`third attempts in a series: ${total.thirdAttempts}`, total.thirdAttempts >= 1);
 const statuses = new Set(played.map((p) => checkCareer(p)).map((r) => (r.ok ? r.career.status : "refused")));
-check(`careers active, complete and over among them (${[...statuses].join(", ")})`, statuses.has("active") && statuses.has("over"));
+check(`careers active, complete and over among them (${[...statuses].join(", ")})`, statuses.has("active") && statuses.has("complete") && statuses.has("over"));
 
 // ---- Old saves
 section("careers from version 1 saves");
