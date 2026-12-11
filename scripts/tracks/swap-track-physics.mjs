@@ -95,7 +95,8 @@ function swap(circuitBytes, label) {
   (j.meshes ??= []).push(...a.meshes);
 
   const scene = j.scenes[j.scene ?? 0];
-  const byName = new Map(j.nodes.map((n, i) => [n.name, i]).filter(([, i]) => isPhysicsNode(j.nodes[i])));
+  scene.nodes ??= [];
+  const byName = new Map(scene.nodes.filter((i) => isPhysicsNode(j.nodes[i])).map((i) => [j.nodes[i].name, i]));
   const seen = new Set();
   const report = [];
   for (const n of a.nodes) {

@@ -79,7 +79,11 @@ export function checkAiLines(builtId: string, work: string = tmpdir(), layout?: 
   }
 }
 
-const lapTime = (s: number) => (Number.isFinite(s) && s > 0 ? `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}` : "no lap");
+export function lapTime(s: number): string {
+  if (!Number.isFinite(s) || s <= 0) return "no lap";
+  const tenths = Math.round(s * 10);
+  return `${Math.floor(tenths / 600)}:${((tenths % 600) / 10).toFixed(1).padStart(4, "0")}`;
+}
 
 /** What the AI's check found, in plain words for the import's log */
 export function aiCheckWords(checks: readonly AiLineCheck[]): string[] {

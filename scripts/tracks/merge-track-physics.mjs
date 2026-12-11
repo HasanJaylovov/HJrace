@@ -102,14 +102,16 @@ const td = JSON.parse(readFileSync(trackDataPath, "utf8"));
 const S = td.samples;
 const n = S.length;
 const ds = td.metadata.lengthMeters / n;
+const mod = (i) => ((i % n) + n) % n;
 const windows = between.split(",").map((w) => {
-  const m = /^(-?[\d.]+)-([\d.]+)$/.exec(w.trim());
+  const m = /^(-?[\d.]+)-(-?[\d.]+)$/.exec(w.trim());
   if (!m) throw new Error(`--between: ${w} is not <from>-<to>`);
   const [a, b] = [Number(m[1]), Number(m[2])];
   if (!(a < b)) throw new Error(`--between: ${w} runs backwards`);
-  // the rows in it, widened to the shipped rows just outside
-  const i0 = Math.ceil(a / ds - 1e-9), i1 = Math.floor(b / ds + 1e-9);
-  return { a, b, lo: i0 - 1, hi: i1 + 1 };
+  // the rows in it, widened to the shipped rows just outside, wrapped modulo the lap
+  const rawLo = Math.ceil(a / ds - 1e-9) - 1, rawHi = Math.floor(b / ds + 1e-9) + 1;
+  const full = rawHi - rawLo >= n;
+  return { a, b, full, lo: full ? 0 : mod(rawLo), hi: full ? n : mod(rawHi) };
 });
 const CELL = 20;
 const pts = []; // [x, z, u]
@@ -148,7 +150,7 @@ function nearestU(x, z) {
 const inStretch = (tri) => {
   const x = (tri.pos[0] + tri.pos[3] + tri.pos[6]) / 3, z = (tri.pos[2] + tri.pos[5] + tri.pos[8]) / 3;
   const u = nearestU(x, z);
-  return windows.some((w) => (w.lo <= w.hi ? u > w.lo && u < w.hi : u > w.lo || u < w.hi));
+  return windows.some((w) => w.full || (w.lo < w.hi ? u > w.lo && u < w.hi : u > w.lo || u < w.hi));
 };
 
 await MeshoptDecoder.ready;

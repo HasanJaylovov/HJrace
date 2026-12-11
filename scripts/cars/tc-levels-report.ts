@@ -26,7 +26,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import type * as THREE from "three";
 import { createFlatTestTrack } from "../lib/flat-track";
-import { VEHICLE_CLASS_OF } from "../../src/lib/cars/vehicle-class";
+import { VEHICLE_CLASS_OF, type VehicleClassId } from "../../src/lib/cars/vehicle-class";
 import type { TireCompound, VehicleModelId } from "../../src/types/f1";
 import type { BuiltTrackData } from "../../src/lib/track-data";
 import { type AidDials, F12026CarSim, TC_BLEND_MS } from "../../src/lib/sim/f12026-car/F12026CarSim";
@@ -98,7 +98,16 @@ export const TC_CARS: Record<VehicleModelId, (t: BuiltTrackData, root?: THREE.Ob
 };
 
 /** The slow and the fast corner's speed (km/h) per class */
-const CORNERS: Record<string, [number, number]> = { f1: [75, 170], gt3: [65, 150], hypercar: [70, 165], proto: [70, 165], classic: [60, 140], road: [45, 110] };
+const CORNERS: Record<VehicleClassId, [number, number]> = {
+  f1: [75, 170],
+  gt3: [65, 150],
+  hypercar: [70, 165],
+  proto: [70, 165],
+  stock: [60, 140],
+  classic: [60, 140],
+  road: [45, 110],
+  fs: [40, 80],
+};
 /** In heavy rain the corners are taken at 75 % of the dry speed */
 const WET_SPEED_SHARE = 0.75;
 export const cornersOf = (id: VehicleModelId, wet = false): [number, number] => {
