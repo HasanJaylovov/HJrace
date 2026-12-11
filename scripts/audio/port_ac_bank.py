@@ -739,12 +739,14 @@ def _fmod_playlist(d: bytes) -> list[bytes]:
 
 
 class FmodEventTables:
-    """The tables an engine event is built from: events, parameters, tracks, instruments, automation, curves, maps"""
+    """The tables an engine event is built from: events, parameters, tracks, instruments, automation, curves, maps.
+    `eq3_parallel`: its 12 and 48 dB three-band EQs as the runtime's parallel bands (a car's `eq3Parallel`, `_effect_resp`)"""
 
-    def __init__(self, bank_path: str | Path, volume_cap_db: float | None = None) -> None:
+    def __init__(self, bank_path: str | Path, volume_cap_db: float | None = None, eq3_parallel: bool = False) -> None:
         """`volume_cap_db`: the most an object's summed volume automation reaches (FMOD_VOLUME_CAP_DB with a config's
         `volumeCap`); None leaves the sum as it is"""
         self.volume_cap_db = volume_cap_db
+        self.eq3_parallel = eq3_parallel
         self.raw = Path(bank_path).read_bytes()
         self.event_paths: dict[bytes, str] = {}
         # Where each FSB5 container's recordings start in load_fsbs_from_bank's list (a WAV chunk names its container
@@ -1473,10 +1475,13 @@ def derive_transmission_from_engine(mid_on_x: np.ndarray, is_on: bool = True) ->
 class LazyBank:
     """On-demand decoder for an FMOD .bank file's FSB5 subsounds across all embedded FSB5 containers."""
 
-    def __init__(self, bank_path: str | Path, ffmpeg: str | None = FFMPEG_DEFAULT, raw_pcm16: bool = False) -> None:
+    def __init__(self, bank_path: str | Path, ffmpeg: str | None = FFMPEG_DEFAULT, raw_pcm16: bool = False,
+                 eq3_parallel: bool = False) -> None:
         self.bank_path = Path(bank_path)
         self.ffmpeg = ffmpeg
         self.raw_pcm16 = raw_pcm16
+        # Its event tables' three-band EQs as the runtime's parallel bands (FmodEventTables)
+        self.eq3_parallel = eq3_parallel
         self.items, _ = load_fsbs_from_bank(self.bank_path)
         self._cache: dict[int, np.ndarray] = {}
 
@@ -1597,7 +1602,8 @@ def chain_effects(tables: FmodEventTables, chain: list[dict[str, Any]], values: 
                     if 0 <= k < len(vals) and pname in values:
                         vals[k] = fmod_map(tables.maps[pr["map"]], fmod_curve_at(tables.curves[ct["curve"]], tables.curve_kinds[ct["curve"]], values[pname]))
             if fx["dsp"] == FX_THREE_EQ and len(vals) >= 6:
-                out.append({"kind": "eq3", "db": vals[0:3], "hz": vals[3:5], "slope": int(vals[5]), "id": guid.hex()})
+                out.append({"kind": "eq3", "db": vals[0:3], "hz": vals[3:5], "slope": int(vals[5]), "id": guid.hex(),
+                            **({"bands": "parallel"} if tables.eq3_parallel and int(vals[5]) in (0, 2) else {})})
             elif fx["dsp"] == FX_SFX_REVERB and len(vals) >= 13:
                 keys = ("decayMs", "earlyMs", "lateMs", "hfRefHz", "hfRatio", "diffusion", "density", "lowShelfHz",
                         "lowShelfDb", "highCutHz", "earlyLateMix", "wetDb", "dryDb")
@@ -1631,9 +1637,19 @@ def _effect_resp(stage: dict[str, Any], f: np.ndarray, sr: int = RATE) -> np.nda
     rms). A 12 dB
     crossover's high band is inverted, as a Linkwitz-Riley crossover of odd half-order sums flat only so: in phase, its
     two bands cancel at the crossover (measured on the MTRacing 496R's cockpit overrun, a +5 dB low band crossing at
-    400 Hz: the runtime plays it 6.5 dB over its volumes, where the notch had it near 0)"""
+    400 Hz: the runtime plays it 6.5 dB over its volumes, where the notch had it near 0).
+    A 3-EQ with `bands: parallel` (a car's `eq3Parallel`; 12 and 48 dB slopes) is the runtime's own: three bands side by
+    side, the low the lower crossover's low-pass alone, the mid its high-pass times the upper's low-pass, the high the
+    upper crossover's high-pass alone, the 12 dB mid band inverted. Measured on the 496R's cockpit tracks, each band and
+    the flat EQ against the EQ moved out of band (cross-spectra of the runtime's renders): within 0.02-0.3 dB rms over
+    150 Hz-6 kHz, where the model above is 1.4-3.4 dB off. Crossovers under an octave apart notch even a flat EQ there
+    (its 600 and 1000 Hz 48 dB ones by 22 dB each), as the tree above cannot. Its 24 dB EQ fits neither (left as above)"""
     if stage["kind"] == "eq3":
         order = {0: 1, 1: 2, 2: 4}.get(stage["slope"], 2)
+        if stage.get("bands") == "parallel":
+            g = [10.0 ** (d / 20.0) for d in stage["db"]]
+            lp1, hp1, lp2, hp2 = (_butter_s(f, stage["hz"][i], order, h) ** 2 for i, h in ((0, False), (0, True), (1, False), (1, True)))
+            return g[0] * lp1 + (-1.0 if order % 2 else 1.0) * g[1] * hp1 * lp2 + g[2] * hp2
         sign = -1.0 if order % 2 else 1.0
         lp1, hp1 = (_butter_s(f, stage["hz"][0], order, h) ** 2 * (sign if h else 1.0) for h in (False, True))
         lp2, hp2 = (_butter_s(f, stage["hz"][1], order, h) ** 2 * (sign if h else 1.0) for h in (False, True))
@@ -1886,7 +1902,7 @@ def port_engine_from_bank(
         if "mix" in vs:
             mix = vs["mix"]
         elif vs.get("auto"):
-            tables = FmodEventTables(bank.bank_path, bank_volume_cap(cfg))
+            tables = FmodEventTables(bank.bank_path, bank_volume_cap(cfg), bank.eq3_parallel)
             mix = merge_one_pitch_voices(auto_engine_view(tables, tables.event(vs["event"]), vs.get("fixed", {}),
                                                           effects=bool(spec.get("trackEffects")), bus_pitch=bool(spec.get("busPitch")),
                                                           track_db=vs.get("trackDb"), pitch_st=view_pitch_st(vs),
@@ -1895,7 +1911,7 @@ def port_engine_from_bank(
                                                           wrapped_loops=bool(spec.get("wrappedLoops"))),
                                          join_paces=bool(spec.get("joinPaces")))
         else:
-            mix = bank_engine_view(FmodEventTables(bank.bank_path, bank_volume_cap(cfg)), vs["event"], vs.get("fixed", {}))
+            mix = bank_engine_view(FmodEventTables(bank.bank_path, bank_volume_cap(cfg), bank.eq3_parallel), vs["event"], vs.get("fixed", {}))
         made: dict[str, list[tuple[dict[str, Any], str, np.ndarray, float]]] = {}
         fx_notes: list[str] = []
         moved = False
@@ -2085,7 +2101,7 @@ def port_engine_from_bank(
     front = spec["ext"].get("front")
     if front:
         bank = ext_bank
-        tables = FmodEventTables(bank.bank_path, bank_volume_cap(cfg))
+        tables = FmodEventTables(bank.bank_path, bank_volume_cap(cfg), bank.eq3_parallel)
         mix = bank_engine_view(tables, spec["ext"]["event"], front)
         angle_param = "Event Cone Angle"
         manifest["engineFront"] = []
@@ -2357,7 +2373,7 @@ def port_events_from_bank(
     """
     spec = cfg["eventsFromBank"]
     ini = cfg.get("soundsIni", {})
-    tables = FmodEventTables(bank.bank_path, bank_volume_cap(cfg))
+    tables = FmodEventTables(bank.bank_path, bank_volume_cap(cfg), bank.eq3_parallel)
     outside_db = spec.get("outsideDb", {})
     spatial_db = spec.get("spatialDb", {})
     engine_events = {v: cfg["engineFromBank"][v]["event"] for v in ("int", "ext")}
@@ -2598,7 +2614,14 @@ def port_events_from_bank(
             values_ref = {**held, speed: s_ref, "throttle": t_ref, **({rpm_name: x_ref} if rpm_name else {})}
             sname, raw = (bank.get_whole_loop if whole else bank.get)(int(tables.wav_index[rec["wav"]]))
             used_samples.add(f"trans:{sname}")
-            loop = ensure_2d(raw).copy() if whole else make_seamless_loop(raw, LOOP_S, XFADE_S, RATE)
+            # `maxLoopS`: a whole recording longer than that looped seamlessly at that length instead, for a steady one
+            # whose every second sounds alike (the 496R's 172 s whine: within 0.1 dB and 1 dB per octave over each 10 s
+            # of it, and alone over the bank's size budget whole)
+            max_loop_s = float(tr.get("maxLoopS", 0.0))
+            if whole and max_loop_s > 0.0 and len(raw) > max_loop_s * RATE:
+                loop = make_seamless_loop(raw, max_loop_s, XFADE_S, RATE)
+            else:
+                loop = ensure_2d(raw).copy() if whole else make_seamless_loop(raw, LOOP_S, XFADE_S, RATE)
             native = rms(raw)
             stages = chain_effects(tables, rec["chain"], values_ref) if track_fx else []
             # `liveEq`: its three-band EQs left to the player, which runs them after the pitch change as the runtime does
@@ -2606,6 +2629,8 @@ def port_events_from_bank(
             # runtime's level over speed within 0.5-1.4 dB of the EQ run after the pitch, up to 5 dB off it baked); the
             # rest (reverb, low-pass) baked. Parameters it holds fixed only: an EQ automated over speed is not followed
             live = [st for st in stages if st["kind"] == "eq3"] if tr.get("liveEq") else []
+            if any(st.get("bands") for st in live):
+                raise ValueError("liveEq: the player's three-band EQ has no parallel bands (eq3Parallel)")
             stages = [st for st in stages if st not in live]
             if stages:
                 baked = apply_track_effects(loop, [(1.0, [(1.0, stages)])], 1.0)
@@ -3094,11 +3119,12 @@ def port_car(
     ext_bank_path = resolve_bank_path(cfg.get("extBank", cfg["intBank"]), banks_root)
 
     raw_pcm16 = bool(cfg.get("rawPcm16", False))
+    eq3_parallel = bool(cfg.get("eq3Parallel", False))
     if bank is not None:
         int_bank = ext_bank = bank
     else:
-        int_bank = LazyBank(int_bank_path, ffmpeg, raw_pcm16)
-        ext_bank = int_bank if ext_bank_path == int_bank_path else LazyBank(ext_bank_path, ffmpeg, raw_pcm16)
+        int_bank = LazyBank(int_bank_path, ffmpeg, raw_pcm16, eq3_parallel)
+        ext_bank = int_bank if ext_bank_path == int_bank_path else LazyBank(ext_bank_path, ffmpeg, raw_pcm16, eq3_parallel)
 
     manifest: dict[str, Any] = {
         "source": cfg["sourceDescription"],
