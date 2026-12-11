@@ -1157,6 +1157,7 @@ export function createTyreRuntime(compound: TyresCompoundData, rear = false): Ty
         camberData: { ...compound.camberData, ...o.camberData },
         pressureData: { ...compound.pressureData, ...o.pressureData },
         thermalData: o.thermalData ? { ...compound.thermalData, ...o.thermalData } : compound.thermalData,
+        wear: o.wear ?? compound.wear,
       }
     : compound;
   const model = data.modelData;

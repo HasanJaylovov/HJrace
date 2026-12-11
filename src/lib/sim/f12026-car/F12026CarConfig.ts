@@ -1577,6 +1577,8 @@ export interface TyresCompoundData {
     pressureData?: Partial<TyresPressureData>;
     /** The rear's own heat values (at the front tyre's size: the rear's capacities and conductances scale with it) */
     thermalData?: Partial<TyresThermalPatchData>;
+    /** The rear's own wear (its data's rear WEAR_CURVE), in place of the compound's */
+    wear?: TyresCompoundData['wear'];
   };
 }
 

@@ -1015,6 +1015,7 @@ const dryCompound = (c: {
   shortName: TyresCompoundData['shortName'];
   tyre_compound: PhysicsTyreCompound;
   wear: LutPoints;
+  rearWear: LutPoints;
   dy: number;
   dx: number;
   lsExpY: number;
@@ -1119,11 +1120,12 @@ const dryCompound = (c: {
     dcamber0_x: 0,
     dcamber1_x: -6,
   },
-  // The rear: its own reference load and radial rate [spec REAR FZ0, RATE, PRESSURE_SPRING_GAIN]; every other value
-  // the front's
+  // The rear: its own reference load, radial rate and wear [spec REAR FZ0, RATE, PRESSURE_SPRING_GAIN, WEAR_CURVE];
+  // every other value the front's
   rearOverride: {
     modelData: { Fz0: 4045 },
     pressureData: { pressureSpringCurve: pressureSpring(c.rates.rear, c.rates.perPsiRear) },
+    wear: { curve: c.rearWear, loadScaled: true, loadRefN: 2000 },
   },
 });
 
@@ -1131,8 +1133,8 @@ const dryCompound = (c: {
  * The "Qualy Compound", the data's default [spec tyres.ini FRONT / REAR, COMPOUND_DEFAULT 0]: μ 1.63 sideways and 1.64
  * along the tyre at FZ0 (4020 N front, 4045 rear), falling with load as LS_EXPY 0.89 / LS_EXPX 0.90; it peaks at 6.5° of
  * slip angle and holds 88 % past it. Grip full from 80 to 90 °C [spec tcurve_Q.lut]. It wears fast: 80 % at 1.6 on its
- * table's distance (the race tyre's 9.5), and the rear's runs twice as far [spec Q_front.lut, Q_rear.lut]; this model
- * takes one curve per compound, the front's
+ * table's distance (the race tyre's 9.5), and the rear's runs about twice as far, 80 % at 2.9 [spec Q_front.lut,
+ * Q_rear.lut]
  */
 const QUALY = dryCompound({
   name: 'Qualy Compound',
@@ -1161,6 +1163,28 @@ const QUALY = dryCompound({
     [4.1, 6],
     [4.4, 0],
   ],
+  rearWear: [
+    [0, 99.5],
+    [0.44, 100],
+    [1.7, 100],
+    [1.8, 99.8],
+    [1.9, 99.5],
+    [2, 99.2],
+    [2.1, 98],
+    [2.3, 95],
+    [2.5, 91],
+    [2.7, 86],
+    [2.9, 80],
+    [3.1, 73],
+    [3.3, 65],
+    [3.5, 56],
+    [3.9, 46],
+    [4.9, 36],
+    [5.9, 26],
+    [6.9, 16],
+    [7.9, 6],
+    [8.5, 0],
+  ],
   dy: 1.629,
   dx: 1.637,
   lsExpY: 0.8895,
@@ -1175,7 +1199,7 @@ const QUALY = dryCompound({
 /**
  * The "Race Compound" [spec tyres.ini FRONT_1 / REAR_1]: μ 1.57 at FZ0, falling faster with load (LS_EXPY 0.85), its
  * peak at 6.3°, stiffer (RATE 374 / 386 kN/m), full grip from 80 to 100 °C [spec tcurve_R.lut], 80 % at 9.5 on its wear
- * table [spec R_front.lut]. Its wheels are 7 % heavier to spin (ANGULAR_INERTIA 1.88), which this model keeps per car,
+ * table, the rear's at 16 [spec R_front.lut, R_rear.lut]. Its wheels are 7 % heavier to spin (ANGULAR_INERTIA 1.88), which this model keeps per car,
  * at the qualifier's 1.75
  */
 const RACE = dryCompound({
@@ -1190,6 +1214,14 @@ const RACE = dryCompound({
     [2, 99],
     [9.5, 80],
     [41.1, 0],
+  ],
+  rearWear: [
+    [0, 99.5],
+    [0.55, 100],
+    [2.6, 100],
+    [3.5, 99],
+    [16, 80],
+    [68.63, 0],
   ],
   dy: 1.566,
   dx: 1.572,
