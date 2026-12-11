@@ -5884,8 +5884,10 @@ export class VehiclePhysics {
       let limited = underShaftLimit(tIce, tK, capNm, motorGivesWay);
       tIce = limited[0];
       tK = limited[1];
-      // The split's torques without the cut, under the same limit
-      limited = underShaftLimit(tIceUncut, tKUncut, capNm, motorGivesWay);
+      // The split's torques without the cut, under the same limit, the engine giving way: the motor's share the traction
+      // control reckons with is its whole deployment even where it gives way, since it fills back whatever the cut takes
+      // off the engine under the limit (the cut would otherwise fall short of what the traction control asked for)
+      limited = underShaftLimit(tIceUncut, tKUncut, capNm, false);
       tIceUncut = limited[0];
       tKUncut = limited[1];
     }
