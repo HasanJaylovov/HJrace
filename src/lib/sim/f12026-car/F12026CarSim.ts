@@ -1024,6 +1024,24 @@ function autopilotDecel(b: BrakingEnvelope, speedMs: number): number {
 const SEA_LEVEL_AIR_DENSITY = 1.225;
 /** Own-driver base grip share of measured GGV limits (Pro = 1.0 pace; Alien pushes toward 1.00 of the true limit) */
 const AP_OWN_GGV_SCALE = 0.95;
+/**
+ * The cornering grip the own driver plans on, against its car's measured limit (`GGV_TABLES`: a slow steer ramp at a
+ * held speed, its best second). Drivers corner well past that ramp on much the same line. The boards' fastest dry laps
+ * on the current physics peak at 1.2-1.3 times it through their corners (AMG GT3, M6 GT3, Scirocco and F1 2007 at
+ * Spielberg and Rwanda), and the owner's laps of Daytona as far as 1.28 times it (the bus stop). Planned on 10 % more,
+ * the own driver lapped 0.7-2.9 % faster in every class with no more offs. At 15-20 % the AMG scrubbed through
+ * Daytona's corners and lost some of it again. Not on a front-drive car (`ownLatGain`)
+ */
+const AP_OWN_LAT_GAIN = 1.1;
+
+/**
+ * The own driver's cornering gain for this car (`AP_OWN_LAT_GAIN`). A front-drive car keeps its measured grip: its
+ * fronts drive it out of a corner as well as turn it, and on the faster exits the gain plans it ran wide (the Scirocco
+ * 3.7 m past the edge out of Spielberg's turn 3)
+ */
+function ownLatGain(profile: CarSimProfile): number {
+  return profile.config.drivenAxle === 'front' && !profile.config.awd ? 1 : AP_OWN_LAT_GAIN;
+}
 
 /** Interpolated GGV acceleration (m/s²) at speed `vMs` and air density `rho`, scaling only the aero gain above low-speed grip */
 function ggvAccelMs2(speeds: readonly number[], gs: readonly number[], vMs: number, rho: number): number {
@@ -1140,9 +1158,10 @@ function autopilotProfile(
   if (ggv) {
     // Separate measured lateral and braking limits from the car's GGV table (altitude-adjusted for aero) so cars that
     // brake harder than they corner (F1 2007, road cars, GT3) are never forced to under-brake to fit their cornering limit
-    const latAt = (u: number) => ggvAccelMs2(ggv.speedsMs, ggv.latG, u, rho) * AP_OWN_GGV_SCALE;
+    const latGain = ownLatGain(profile);
+    const latAt = (u: number) => ggvAccelMs2(ggv.speedsMs, ggv.latG, u, rho) * AP_OWN_GGV_SCALE * latGain;
     const brkAt = (u: number) => ggvAccelMs2(ggv.speedsMs, ggv.brakeG, u, rho) * AP_OWN_GGV_SCALE;
-    const muLat = ggv.latG[0] * AP_OWN_GGV_SCALE;
+    const muLat = ggv.latG[0] * AP_OWN_GGV_SCALE * latGain;
     const smoothCrest = new Float64Array(n);
     for (let i = 0; i < n; i++) {
       smoothCrest[i] = (crest[(i - 1 + n) % n] + 2 * crest[i] + crest[(i + 1) % n]) / 4;
@@ -3842,6 +3861,9 @@ export class F12026CarSim implements SimulatorCar {
     }
     const ownBrakeScale = (AP_OWN_GGV_SCALE + (1.03 - AP_OWN_GGV_SCALE) * alienShare) * wetBrakeScale;
     const ownAlienPace = wet <= 0.15 ? 1 + 0.045 * alienShare : 1;
+    // The cornering gain is the dry laps': on a wet road the own driver keeps the corner speeds it had before it (corner
+    // speed goes with the root of the grip), eased out as the road gets wet
+    const ownWetPace = ggv ? Math.pow(ownLatGain(this.profile), -0.5 * clamp(wet / 0.15, 0, 1)) : 1;
     const ownDecelAt = (u: number) =>
       ggv ? ggvAccelMs2(ggv.speedsMs, ggv.brakeG, u, rho) * ownBrakeScale : autopilotDecel(b, u) * wetBrakeScale;
     // When a plan-capable car runs its own driver (e.g. Lap 1 via planLap1Own), its aiTargetSpeedMs table was built
@@ -3871,7 +3893,7 @@ export class F12026CarSim implements SimulatorCar {
           : this.track.getSampleAtDistance(sLook);
         limit = Math.min((smp.brakeLimitKmh ?? smp.optimalSpeedKmh) / 3.6, own);
       }
-      return limit * this.aiPaceScale * ownAlienPace;
+      return limit * this.aiPaceScale * ownAlienPace * ownWetPace;
     };
     // Which limit sets the target: the profile where the car is aimed (0), or one further on that it brakes for in a
     // straight line (its distance, and the deceleration that braking is planned at)

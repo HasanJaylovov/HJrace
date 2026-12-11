@@ -634,7 +634,9 @@ console.log('\n== Autopilot round Rwanda against the M6 and the AMG');
 console.log('\n== Force feedback on a RISE lap');
 {
   // As verify-fleet-parity.ts reads it: the autopilot's lap of the short circuit, the 98th percentile of the force
-  // asked of the wheel. The class's other cars read 0.57–0.62 (the M6 0.62, the MX-5 0.58)
+  // asked of the wheel. The class's other cars read 0.62–0.74 (the M6 0.66, the MX-5 0.62, the AMG 0.74). The band was
+  // 0.55–0.65 when they read 0.57–0.62: the autopilot now corners on the grip drivers find (`AP_OWN_LAT_GAIN`), 2.7 %
+  // quicker round, and this car's p98 went from 0.61 to 0.66 with it
   const riseFile = 'public/tracks/rwanda_official_short/track_data.json';
   if (!hasFile(riseFile)) {
     noteSkip('911 RSR RISE force feedback', riseFile);
@@ -653,7 +655,7 @@ console.log('\n== Force feedback on a RISE lap');
     samples.sort((a, b) => a - b);
     const p98 = samples[Math.floor(0.98 * (samples.length - 1))];
     const clipped = samples.filter((f) => f >= 0.99).length / Math.max(1, samples.length);
-    check('the lap p98 of the wheel force sits with the class (0.55–0.65), no clipping', sim.telemetry.lapCount === lap0 + 1 && p98 > 0.55 && p98 < 0.65 && clipped < 0.005,
+    check('the lap p98 of the wheel force sits with the class (0.58–0.70), no clipping', sim.telemetry.lapCount === lap0 + 1 && p98 > 0.58 && p98 < 0.7 && clipped < 0.005,
       `p98 ${fmt(p98, 3)} at ${fmt(C.chassis.ffbReferenceNm!, 0)} Nm, ${fmt(clipped * 100, 2)} % clipped`);
   }
 }
