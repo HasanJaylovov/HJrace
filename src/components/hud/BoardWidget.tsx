@@ -163,8 +163,17 @@ const BoardWidgetImpl: React.FC<BoardWidgetProps> = ({ trackId, trackName, vehic
   useEffect(() => {
     if (!open) return;
     void load(openedByLap.current ? LAP_END_FRESH_MS : FRESH_MS);
-    const id = window.setInterval(() => void load(0), REFRESH_OPEN_MS);
-    return () => window.clearInterval(id);
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load(0);
+    }, REFRESH_OPEN_MS);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void load(REFRESH_OPEN_MS);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [open, load]);
 
   // The bound key (or pad button): opens or folds it; folding a lap's-end opening ends it
