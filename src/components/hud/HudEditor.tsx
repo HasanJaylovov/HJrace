@@ -394,7 +394,10 @@ export function HudEditor({ parts, hudRootRef, onChange, touch, onDone, onCancel
         setTouchPart(d.target.id, { ...d.part, x: d.part.x + (dx / W) * 100, y: d.part.y + (dy / H) * 100 });
         return;
       }
-      const h = touchHandle(target.sides[d.target.id]);
+      // Out from the handle as it is drawn (by the cluster's screen half, `touchSideNow`), not from the corner the part
+      // grows from: they differ for a cluster moved across the middle, and for a slider's Shift down, measured from its
+      // old spot over the pedals (#396)
+      const h = touchHandle(d.box.left + d.box.width / 2 < window.innerWidth / 2 ? "left" : "right");
       setScale(d.target, d.part, d.part.scale * (1 + (h.x * dx + h.y * dy) / Math.max(1, d.box.width + d.box.height)));
     };
     const onUp = (e: PointerEvent) => {

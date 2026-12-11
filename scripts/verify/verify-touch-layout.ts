@@ -12,6 +12,7 @@ import {
   TOUCH_CHROME,
   TOUCH_NOTE_MIN,
   TOUCH_PART_MARGIN,
+  TOUCH_TARGET_MIN,
   clampTouchPart,
   fitTouchLayout,
   fitTouchLayouts,
@@ -22,6 +23,7 @@ import {
   touchButtonItems,
   touchButtonPart,
   touchStackKeepsTop,
+  touchPartSide,
   type TouchClusters,
   type TouchPartsContext,
   phoneHudKeepOuts,
@@ -303,7 +305,7 @@ const sameItems = (a: TouchFit, b: TouchFit) => a.items.length === b.items.lengt
   const issues: string[] = [];
   let n = 0;
   for (const screen of SCREENS) {
-    for (const layout of ['sliders', 'buttons'] as const) {
+    for (const layout of ['sliders', 'wheel', 'buttons'] as const) {
       for (const mode of ['plain', 'tilt', 'note'] as const) {
         for (const size of [TOUCH_SIZE_MIN, 1, TOUCH_SIZE_MAX]) {
           for (const share of SHARES) {
@@ -331,7 +333,7 @@ const sameItems = (a: TouchFit, b: TouchFit) => a.items.length === b.items.lengt
   const issues: string[] = [];
   let n = 0;
   for (const screen of SCREENS) {
-    for (const layout of ['sliders', 'buttons'] as const) {
+    for (const layout of ['sliders', 'wheel', 'buttons'] as const) {
       for (const mode of ['plain', 'tilt', 'note'] as const) {
         for (const car of [F1, PLAIN]) {
           const c: Case = { ...screen, layout, tilt: mode === 'tilt', tiltNote: mode === 'note', car };
@@ -382,19 +384,33 @@ const sameItems = (a: TouchFit, b: TouchFit) => a.items.length === b.items.lengt
   const moved = boxOf(placeTouchParts(f, ctx, parts), 'pedals')!;
   check('a part moves its bottom-right corner by a share of the safe frame', Math.abs(moved.x + moved.w - (home.x + home.w - 0.2 * f.frame.W)) < 0.01 && Math.abs(moved.y + moved.h - (home.y + home.h - 0.25 * f.frame.H)) < 0.01);
   check('… and grows from that corner', Math.abs(moved.w - 1.3 * home.w) < 0.01 && Math.abs(moved.h - 1.3 * home.h) < 0.01);
-  const steer = placeTouchParts(fit({ ...c, tiltNote: true }), partsCtx({ ...c, tiltNote: true }).ctx, { steer: { x: 30, y: -40, scale: 0.8 } });
+  // An automatic gearbox: the tilt note over the steering, as ever
+  const autoNote = { ...c, tiltNote: true, car: { ...F1, autoGearbox: true } };
+  const steer = placeTouchParts(fit(autoNote), partsCtx(autoNote).ctx, { steer: { x: 30, y: -40, scale: 0.8 } });
   const pad = boxOf(steer, 'steer')!;
   const note = boxOf(steer, 'note')!;
   check('the tilt note goes with the steering, over it', Math.abs(note.x - pad.x) < 0.01 && note.y + note.h < pad.y && pad.y - (note.y + note.h) < 12 && steer.noteMaxW.left > 0);
+  // A manual one with Shift down over the steering (#396): beside it on its inner side, or over Shift down's row on a
+  // narrow portrait phone
+  const manualSteer = placeTouchParts(fit({ ...c, tiltNote: true }), partsCtx({ ...c, tiltNote: true }).ctx, { steer: { x: 30, y: -40, scale: 0.8 } });
+  const mPad = boxOf(manualSteer, 'steer')!;
+  const mNote = boxOf(manualSteer, 'note')!;
+  check('… beside it on its inner side with Shift down over it', Math.abs(mNote.x - (mPad.x + mPad.w + 8)) < 0.01 && mNote.y > mPad.y && mNote.y + mNote.h < mPad.y + mPad.h && manualSteer.noteMaxW.left >= TOUCH_NOTE_MIN);
+  const tall = { width: 390, height: 844, layout: 'sliders' as const, tiltNote: true };
+  const tallFit = fit(tall);
+  const tallNote = boxOf(tallFit, 'note')!;
+  const tallDown = boxOf(tallFit, 'shiftDown')!;
+  check('… and over Shift down\'s row on a narrow portrait phone', Math.abs(tallNote.x - boxOf(tallFit, 'steer')!.x) < 0.01 && tallDown.y - (tallNote.y + tallNote.h) >= 8 - 1e-6 && tallFit.noteMaxW.left >= TOUCH_NOTE_MIN, `${round(tallNote)} over ${round(tallDown)}`);
   const tilt = partsCtx({ ...c, tilt: true });
   const left = placeTouchParts(tilt.f, tilt.ctx, { gearButtons: { x: 10, y: 0, scale: 1 } });
   check('tilt: legacy gearButtons placement still moves shiftDown alone, brake stays', round(boxOf(left, 'brake', 'left')!) === round(boxOf(tilt.f, 'brake', 'left')!) && boxOf(left, 'shiftDown', 'left')!.x > boxOf(tilt.f, 'shiftDown', 'left')!.x + 50);
+  // Where these placements drew before the shift buttons split between the thumbs (#396), and must still
   const legacyRight = placeTouchParts(f, ctx, { buttons: { x: -20, y: -15, scale: 1 } });
-  check('sliders: legacy buttons placement still moves right-side shiftUp and shiftDown together', boxOf(legacyRight, 'shiftUp')!.x < boxOf(f, 'shiftUp')!.x - 100 && boxOf(legacyRight, 'shiftDown')!.x < boxOf(f, 'shiftDown')!.x - 100 && boxOf(legacyRight, 'buttons')!.x < boxOf(f, 'buttons')!.x - 100);
+  check('sliders: legacy buttons placement still moves shiftUp, shiftDown and the row together, as before', round(boxOf(legacyRight, 'shiftUp')!) === '536,125.7,48,48' && round(boxOf(legacyRight, 'shiftDown')!) === '480,125.7,48,48' && round(boxOf(legacyRight, 'buttons')!) === '256,125.7,216,48', `${round(boxOf(legacyRight, 'shiftUp')!)} ${round(boxOf(legacyRight, 'shiftDown')!)}`);
   const postSplitRight = placeTouchParts(f, ctx, { buttons: { x: -20, y: -15, scale: 1 } }, { legacyShifts: false });
-  check('sliders: post-split buttons placement leaves shiftUp and shiftDown in place', round(boxOf(postSplitRight, 'shiftUp')!) === round(boxOf(f, 'shiftUp')!) && round(boxOf(postSplitRight, 'shiftDown')!) === round(boxOf(f, 'shiftDown')!) && boxOf(postSplitRight, 'buttons')!.x < boxOf(f, 'buttons')!.x - 100);
+  check('sliders: post-split buttons placement leaves shiftUp and shiftDown in place', round(boxOf(postSplitRight, 'shiftUp')!) === round(boxOf(f, 'shiftUp')!) && round(boxOf(postSplitRight, 'shiftDown')!) === round(boxOf(f, 'shiftDown')!) && round(boxOf(postSplitRight, 'buttons')!) === '256,125.7,216,48');
   const movedDown = placeTouchParts(f, ctx, { shiftDown: { x: -40, y: -10, scale: 1 } });
-  check('sliders: shiftDown moves independently of shiftUp and driving buttons (#364)', boxOf(movedDown, 'shiftDown')!.x < boxOf(f, 'shiftDown')!.x - 200 && round(boxOf(movedDown, 'shiftUp')!) === round(boxOf(f, 'shiftUp')!) && round(boxOf(movedDown, 'buttons')!) === round(boxOf(f, 'buttons')!));
+  check('sliders: shiftDown moves independently of shiftUp and driving buttons (#364)', round(boxOf(movedDown, 'shiftDown')!) === '330,144.1,48,48' && round(boxOf(movedDown, 'shiftUp')!) === round(boxOf(f, 'shiftUp')!) && round(boxOf(movedDown, 'buttons')!) === round(boxOf(f, 'buttons')!), round(boxOf(movedDown, 'shiftDown')!));
   const boxes = touchPartBoxes(placeTouchParts(f, ctx, parts));
   check('the editor frames each cluster: steering, pedals, shift up, shift down, driving buttons', Object.keys(boxes).sort().join(',') === 'buttons,pedals,shiftDown,shiftUp,steer' && round(boxes.pedals!) === round(moved));
   // A layout made with a one-button car keeps a six-button car's row on screen
@@ -422,6 +438,201 @@ const sameItems = (a: TouchFit, b: TouchFit) => a.items.length === b.items.lengt
   const dualSaved = parseTouchParts(JSON.parse(JSON.stringify(dual)));
   check('split marker is tracked per orientation so untouched legacy orientations keep their fallback', dualSaved.split?.landscape === true && !dualSaved.split?.portrait);
   check('every cluster has a part id', (['steer', 'note', 'pedals', 'brake', 'throttle', 'shiftUp', 'shiftDown'] as const).every((id) => touchPartOf(id, 'left') !== null) && touchPartOf('buttons', 'left') === ('gearButtons' satisfies TouchPartId) && touchPartOf('buttons', 'right') === 'buttons' && touchPartOf('centre', 'centre') === null);
+}
+
+// ---- A manual gearbox splits its shift buttons between the thumbs (discussion #396)
+
+/** Manual cars with short rows: none at all, the headlamp alone, active aero alone */
+const MANUAL_BARE: TouchCarButtons = { autoGearbox: false, hasErs: false, hasAero: false, headlights: false };
+const MANUAL_CARS: [string, TouchCarButtons][] = [
+  ['f1', F1],
+  ['bare', MANUAL_BARE],
+  ['lamps', { ...MANUAL_BARE, headlights: true }],
+  ['aero', { ...MANUAL_BARE, hasAero: true }],
+];
+const SPLIT_SCREENS: { name: string; width: number; height: number; safe?: SafeInsets }[] = [
+  ...SCREENS,
+  { name: 'short phone 800x360', width: 800, height: 360 },
+  { name: 'tablet 1024x768', width: 1024, height: 768 },
+];
+const r2 = (v: number) => Math.round(v * 100) / 100;
+const box2 = (b: Box) => [b.x, b.y, b.w, b.h].map(r2).join(',');
+
+{
+  const issues: Record<'left' | 'inner' | 'throttle' | 'gap' | 'same' | 'hud', string[]> = { left: [], inner: [], throttle: [], gap: [], same: [], hud: [] };
+  let n = 0;
+  const e = 1e-6;
+  for (const screen of SPLIT_SCREENS) {
+    const m = touchMetrics(screen.width, screen.height);
+    for (const layout of ['sliders', 'wheel'] as const) {
+      for (const mode of ['plain', 'note'] as const) {
+        for (const [carName, car] of MANUAL_CARS) {
+          for (const size of [TOUCH_SIZE_MIN, 1, TOUCH_SIZE_MAX]) {
+            for (const share of [0, 1]) {
+              const input = inputOf({ ...screen, layout, tiltNote: mode === 'note', car, size, inset: share, lift: share });
+              const f = fitTouchLayout(input);
+              n++;
+              const tag = `${screen.name} ${layout}/${mode}/${carName} size ${size} share ${share}`;
+              const s = f.scale;
+              const steer = boxOf(f, 'steer', 'left')!;
+              const down = boxOf(f, 'shiftDown', 'left');
+              const up = boxOf(f, 'shiftUp', 'right');
+              const pedals = boxOf(f, 'pedals', 'right')!;
+              const row = boxOf(f, 'buttons', 'right');
+              // Shift down over the steering at its inner end, a slider's no further in than a wheel's, for the left
+              // thumb; none left on the right
+              const reach = steer.x + Math.min(steer.w, s * m.wheelSize);
+              const over = down ? down.w - s * m.button : 0;
+              if (!down || boxOf(f, 'shiftDown', 'right') || down.y + down.h > steer.y || down.x < steer.x - e || Math.abs(down.x + down.w - over - reach) > e) {
+                issues.left.push(`${tag}: shiftDown ${down ? round(down) : 'missing'} vs steering ${round(steer)}`);
+              }
+              // Shift up at the row's inner end, the end nearest the middle of the screen ...
+              if (!up || (row && up.x > row.x + e)) issues.inner.push(`${tag}: shiftUp ${up ? round(up) : 'missing'} vs row ${row ? round(row) : '-'}`);
+              // ... and never over the throttle, the pedal pair's outer half, however short the car's row
+              const throttleX = pedals.x + pedals.w - s * m.pedalW;
+              if (up && up.x + up.w > throttleX - e) issues.throttle.push(`${tag}: shiftUp ${round(up)} over the throttle from x ${throttleX.toFixed(1)}`);
+              // ... nor over the brake's top edge, where a thumb braking fully rests: over either pedal only a whole
+              // button clear of it (a narrow portrait phone's row line)
+              if (up && up.x + up.w > pedals.x + e && up.x < pedals.x + pedals.w - e && pedals.y - (up.y + up.h) < s * (m.button + m.thumbGap) - e) {
+                issues.throttle.push(`${tag}: shiftUp ${round(up)} over the pedals ${round(pedals)}, ${(pedals.y - up.y - up.h).toFixed(1)} px off`);
+              }
+              // A thumb's gap from the pedals up to the row, and from the steering up to Shift down
+              for (const b of [up, row]) {
+                if (b && pedals.y - (b.y + b.h) < m.thumbGap * s - e) issues.gap.push(`${tag}: ${round(b)} ${(pedals.y - b.y - b.h).toFixed(1)} px off the pedals`);
+              }
+              if (down && steer.y - (down.y + down.h) < m.thumbGap * s - e) issues.gap.push(`${tag}: shiftDown ${(steer.y - down.y - down.h).toFixed(1)} px off the steering`);
+              // Nothing in a cluster on anything else in it, the tilt note included: a button gap apart at the least
+              // (the gap between two driving buttons, at their smallest)
+              const least = (m.buttonGap * TOUCH_TARGET_MIN) / m.button;
+              for (const side of ['left', 'right'] as const) {
+                const its = f.items.filter((it) => it.side === side);
+                for (let i = 0; i < its.length; i++) {
+                  for (let j = i + 1; j < its.length; j++) {
+                    if (clearance(its[i].box, its[j].box) < least - e) issues.same.push(`${tag}: ${its[i].id} ${round(its[i].box)} on ${its[j].id} ${round(its[j].box)}`);
+                  }
+                }
+              }
+              // At 100 % and 150 % the fit keeps every control off the Phone HUD's panels and Pause / Camera
+              if (size >= 1) {
+                for (const it of f.items) for (const k of input.keepOuts) if (overlaps(it.box, k, 8)) issues.hud.push(`${tag}: ${it.id} ${round(it.box)} on ${round(k)}`);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  console.log(`      (${n} manual layouts with the slider or the wheel)`);
+  check('manual, slider or wheel: Shift down over the steering, at its inner end (a slider\'s no further in than a wheel\'s)', issues.left.length === 0, issues.left.slice(0, 3).join(' | '));
+  check('manual, slider or wheel: Shift up at the inner end of the row', issues.inner.length === 0, issues.inner.slice(0, 3).join(' | '));
+  check('manual, slider or wheel: Shift up never over the throttle or the brake, whatever the car\'s row', issues.throttle.length === 0, issues.throttle.slice(0, 3).join(' | '));
+  check('manual, slider or wheel: a thumb\'s gap under the row and under Shift down', issues.gap.length === 0, issues.gap.slice(0, 3).join(' | '));
+  check('manual, slider or wheel: nothing in a cluster on anything else in it (tilt note too)', issues.same.length === 0, issues.same.slice(0, 3).join(' | '));
+  check('manual, slider or wheel, 100 % and 150 %: clear of the Phone HUD and Pause / Camera', issues.hud.length === 0, issues.hud.slice(0, 3).join(' | '));
+
+  const phone = touchMetrics(844, 390);
+  const tablet = touchMetrics(1024, 768);
+  const f = fit({ width: 844, height: 390, layout: 'sliders' });
+  const gapNow = boxOf(f, 'pedals')!.y - (boxOf(f, 'buttons')!.y + boxOf(f, 'buttons')!.h);
+  check('the gap is 16 px on a phone and 20 on a tablet at 100 % (was 8 and 12)', phone.thumbGap === 16 && tablet.thumbGap === 20 && Math.abs(gapNow - 16) < e, `${gapNow} px`);
+}
+{
+  // Everything else lays out exactly as before #396: the fit (at half distance and height) pinned to its old boxes
+  const PINNED: [string, Case, string][] = [
+    ['auto, slider, 150 %', { width: 844, height: 390, layout: 'sliders', car: { ...F1, autoGearbox: true }, size: 1.5 }, 'left:steer:60,282.48,362.08,91.52 right:pedals:520.88,208.12,263.12,165.88 right:buttons:395.04,128.04,388.96,68.64'],
+    ['auto, wheel', { width: 844, height: 390, layout: 'wheel', car: { ...F1, autoGearbox: true } }, 'left:steer:116,209,128,128 right:pedals:544,221,184,116 right:buttons:456,165,272,48'],
+    ['auto, slider, portrait', { width: 390, height: 844, safe: { top: 47, right: 0, bottom: 34, left: 0 }, layout: 'sliders', car: { ...F1, autoGearbox: true } }, 'left:steer:17,549,174,64 right:pedals:205,497,168,116 right:buttons:213,385,160,104'],
+    ['tilt, manual', { width: 844, height: 390, layout: 'sliders', tilt: true }, 'left:brake:126,221,88,116 left:shiftDown:126,165,48,48 right:throttle:630,221,88,116 right:shiftUp:670,165,48,48 right:buttons:446,165,216,48 centre:centre:338,340,168,36'],
+    ['tilt, auto, 150 %', { width: 844, height: 390, layout: 'wheel', tilt: true, car: { ...F1, autoGearbox: true }, size: 1.5 }, 'left:brake:107,208.12,125.84,165.88 left:buttons:107,128.04,68.64,68.64 right:throttle:611.16,208.12,125.84,165.88 right:buttons:428.12,128.04,308.88,68.64 centre:centre:338,340,168,36'],
+    ['tilt, manual, portrait, 150 %', { width: 390, height: 844, safe: { top: 47, right: 0, bottom: 34, left: 0 }, layout: 'sliders', tilt: true, size: 1.5 }, 'left:brake:46,528.14,86.8,125.86 left:shiftDown:46,467.38,52.08,52.08 right:throttle:257.2,528.14,86.8,125.86 right:shiftUp:291.92,467.38,52.08,52.08 right:buttons:170.4,345.86,173.6,112.84 centre:centre:111,713,168,36'],
+    ['tilt, manual, tablet', { width: 1366, height: 1024, layout: 'wheel', tilt: true }, 'left:brake:261,527,100,150 left:shiftDown:261,463,52,52 right:throttle:1005,527,100,150 right:shiftUp:1053,463,52,52 right:buttons:813,463,232,52 centre:centre:599,974,168,36'],
+    ['buttons layout, manual, 150 %', { width: 844, height: 390, layout: 'buttons', size: 1.5 }, 'left:steer:84,257,264,108 right:pedals:496,221,264,144 right:shiftUp:688,137,72,72 right:shiftDown:604,137,72,72 right:buttons:268,137,324,72'],
+    ['buttons layout, manual, tilt note', { width: 844, height: 390, layout: 'buttons', tiltNote: true }, 'left:steer:94,255,176,72 left:note:94,215,160,32 right:pedals:574,231,176,96 right:shiftUp:702,175,48,48 right:shiftDown:646,175,48,48 right:buttons:422,175,216,48'],
+    ['buttons layout, manual, portrait', { width: 390, height: 844, safe: { top: 47, right: 0, bottom: 34, left: 0 }, layout: 'buttons' }, 'left:steer:35,559,136,72 right:pedals:219,535,136,96 right:shiftUp:307,479,48,48 right:shiftDown:251,479,48,48 right:buttons:195,367,160,104'],
+    ['buttons layout, manual, tablet, 150 %', { width: 1366, height: 1024, layout: 'buttons', size: 1.5 }, 'left:steer:194,590,306,132 right:pedals:866,530,306,192 right:shiftUp:1094,434,78,78 right:shiftDown:1004,434,78,78 right:buttons:644,434,348,78'],
+  ];
+  const moved = PINNED.flatMap(([name, c, was]) => {
+    const now = fit({ ...c, inset: 0.5, lift: 0.5 }).items.map((it) => `${it.side}:${it.id}:${box2(it.box)}`).join(' ');
+    return now === was ? [] : [`${name}: ${now}`];
+  });
+  check(`auto, tilt and the buttons layout exactly as before (${PINNED.length} pinned layouts)`, moved.length === 0, moved.slice(0, 2).join(' | '));
+  const homes = (['sliders', 'wheel', 'buttons'] as const).flatMap((layout) =>
+    [false, true].flatMap((tilt) => [F1, PLAIN].map((car) => ({ layout, tilt, car, c: inputOf({ width: 844, height: 390, layout, tilt, car }).clusters }))),
+  );
+  check('only a manual gearbox with the slider or the wheel keeps old spots for saved parts', homes.every(({ layout, tilt, car, c }) => Boolean(c.partHomes) === (!tilt && !car.autoGearbox && layout !== 'buttons')));
+}
+{
+  // A part placed in the layout editor stays exactly where the player put it: the boxes these drew before #396 (a
+  // driving button placed on its own, #414, measured from its row's old corner, as the row is)
+  type Was = Partial<Record<'shiftUp' | 'shiftDown' | 'buttons' | 'overtake' | 'aero', string>>;
+  const SAVED: { name: string; c: Case; parts: TouchLayoutParts; legacy: boolean; was: Was }[] = [];
+  const screens: [string, Case, Record<string, Was>][] = [
+    ['notched 844x390 slider', { width: 844, height: 390, safe: NOTCH_SAFE, layout: 'sliders' }, {
+      shiftDown: { shiftDown: '330,144.1,48,48' },
+      shiftUp: { shiftUp: '577.85,92.8,62.4,62.4' },
+      both: { shiftUp: '702,170.24,44,44', shiftDown: '602.7,161.44,52.8,52.8' },
+      buttons: { buttons: '256,125.65,216,48' },
+      legacy: { shiftUp: '536,125.65,48,48', shiftDown: '480,125.65,48,48', buttons: '256,125.65,216,48' },
+      own: { overtake: '531.7,146.68,52.8,52.8', aero: '589,169.93,48,48' },
+    }],
+    ['portrait 390x844 wheel', { width: 390, height: 844, safe: { top: 47, right: 0, bottom: 34, left: 0 }, layout: 'wheel' }, {
+      shiftDown: { shiftDown: '114,498.7,48,48' },
+      shiftUp: { shiftUp: '262.85,408,62.4,62.4' },
+      both: { shiftUp: '341.7,548.48,44,44', shiftDown: '253.5,539.68,52.8,52.8' },
+      buttons: { buttons: '136,348.55,160,104' },
+      legacy: { shiftUp: '248,460.55,48,48', shiftDown: '192,460.55,48,48', buttons: '136,348.55,160,104' },
+      own: { overtake: '301.7,453.16,52.8,52.8', aero: '333.8,496.11,48,48' },
+    }],
+    ['tablet 1180x820 slider', { width: 1180, height: 820, safe: { top: 24, right: 0, bottom: 20, left: 0 }, layout: 'sliders' }, {
+      shiftDown: { shiftDown: '580,468.4,52,52' },
+      shiftUp: { shiftUp: '948.9,375.2,67.6,67.6' },
+      both: { shiftUp: '1132,522.96,44,44', shiftDown: '1011.4,509.76,57.2,57.2' },
+      buttons: { buttons: '576,429.6,232,52' },
+      legacy: { shiftUp: '876,429.6,52,52', shiftDown: '816,429.6,52,52', buttons: '576,429.6,232,52' },
+      own: { overtake: '927.8,478.72,57.2,57.2', aero: '1015.6,522.72,52,52' },
+    }],
+  ];
+  const buttonsPart: TouchLayoutParts = { buttons: { x: -20, y: -15, scale: 1 } };
+  for (const [name, c, was] of screens) {
+    SAVED.push(
+      { name: `${name}, Shift down`, c, parts: { shiftDown: { x: -40, y: -10, scale: 1 } }, legacy: false, was: was.shiftDown },
+      { name: `${name}, Shift up`, c, parts: { shiftUp: { x: -12.5, y: -20, scale: 1.3 } }, legacy: false, was: was.shiftUp },
+      { name: `${name}, both shifts`, c, parts: { shiftUp: { x: 3, y: -4, scale: 0.8 }, shiftDown: { x: -3, y: -4, scale: 1.1 } }, legacy: false, was: was.both },
+      { name: `${name}, the row`, c, parts: buttonsPart, legacy: false, was: was.buttons },
+      { name: `${name}, a save from before the shifts split`, c, parts: buttonsPart, legacy: true, was: was.legacy },
+      // A pre-split save with tilt's left buttons placed too: they never moved a slider's Shift down
+      { name: `${name}, a pre-split save with tilt's left buttons`, c, parts: { ...buttonsPart, gearButtons: { x: 10, y: -5, scale: 1.2 } }, legacy: true, was: was.legacy },
+      { name: `${name}, Overtake and active aero on their own`, c, parts: { overtake: { x: -5, y: -8, scale: 1.1 }, aero: { x: 2, y: -3, scale: 1 } }, legacy: false, was: was.own },
+    );
+  }
+  const moved: string[] = [];
+  for (const sv of SAVED) {
+    const { ctx, f } = partsCtx(sv.c);
+    const g = placeTouchParts(f, ctx, sv.parts, { legacyShifts: sv.legacy });
+    for (const [id, box] of Object.entries(sv.was)) {
+      const now = boxOf(g, id);
+      if (!now || box2(now) !== box) moved.push(`${sv.name}: ${id} ${now ? box2(now) : 'missing'}, was ${box}`);
+    }
+    // The editor's clamp measures from the same spot: the part it saves draws where the saved one did
+    for (const id of ['shiftUp', 'shiftDown', 'buttons', 'overtake', 'aero'] as const) {
+      const p = sv.parts[id];
+      if (!p) continue;
+      const resaved = placeTouchParts(f, ctx, { [id]: clampTouchPart(ctx, id, p) }, { legacyShifts: false });
+      const saved = placeTouchParts(f, ctx, { [id]: p }, { legacyShifts: false });
+      if (box2(boxOf(resaved, id)!) !== box2(boxOf(saved, id)!)) moved.push(`${sv.name}: ${id} clamped moves it to ${box2(boxOf(resaved, id)!)}`);
+    }
+  }
+  check(`saved placements land exactly where they did (${SAVED.length} saves): only the default spots moved`, moved.length === 0, moved.slice(0, 3).join(' | '));
+  const { ctx, f } = partsCtx({ width: 844, height: 390, layout: 'sliders' });
+  const drawn = placeTouchParts(f, ctx, { shiftDown: { x: -40, y: -10, scale: 1 } });
+  check('a placed Shift down is still drawn by the overlay (left of the default, found on its side)', drawn.items.filter((it) => it.id === 'shiftDown').length === 1 && drawn.items.find((it) => it.id === 'shiftDown')!.side === 'left');
+  check('the editor grows a slider\'s Shift up and Shift down from their old corner, bottom right', touchPartSide(ctx.clusters, 'shiftDown') === 'right' && touchPartSide(ctx.clusters, 'shiftUp') === 'right' && touchPartSide(ctx.clusters, 'steer') === 'left');
+}
+{
+  // What the gap costs at the most Size asks for, with every driving button an F1 car shows
+  const at = (width: number, height: number, layout: TouchLayout) => fit({ width, height, layout, size: TOUCH_SIZE_MAX }).scale;
+  const sizes = ([[800, 360], [390, 844], [1024, 768]] as const).map(([w, h]) => `${w}x${h} slider ${at(w, h, 'sliders')}, wheel ${at(w, h, 'wheel')}`);
+  check('at 150 %: a tablet gets the full 150 %; a short phone still over 115 %', at(1024, 768, 'sliders') === TOUCH_SIZE_MAX && at(1024, 768, 'wheel') === TOUCH_SIZE_MAX && at(800, 360, 'sliders') >= 1.2 && at(800, 360, 'wheel') >= 1.15, sizes.join('; '));
 }
 
 // ---- The saved settings
@@ -524,9 +735,17 @@ check('a save from before keeps the default layout', JSON.stringify(parsePlayerS
     return touchStackCollides(flat, stacked, inputOf(c).keepOuts);
   };
   check('placements: nothing placed, or Shift down moved far left, still stacks', both.stacked !== null && !placedBoth(undefined) && !placedBoth({ shiftDown: { x: -40, y: 0, scale: 1 } }));
-  // Shift up moved two buttons left and a row up (in % of the frame), onto where overtake goes when stacked
-  const step = m.button + m.buttonGap;
-  const ontoOvertake = { x: ((-2 * step) / both.flat.frame.W) * 100, y: (-step / both.flat.frame.H) * 100, scale: 1 };
+  // Shift up moved from where it is drawn onto where overtake goes when stacked (in % of the frame, from the spot its
+  // placements are measured from)
+  const ctx: TouchPartsContext = { clusters: flatClusters, widest: flatClusters, frame: both.flat.frame };
+  const up = boxOf(both.flat, 'shiftUp', 'right')!;
+  const overtake = touchButtonItems(both.stacked!, stackedClusters, null).find((it) => it.id === 'overtake')!.box;
+  const drawn = touchPartFromFit(both.flat, ctx, 'shiftUp')!;
+  const ontoOvertake = {
+    x: drawn.x + ((overtake.x + overtake.w - (up.x + up.w)) / both.flat.frame.W) * 100,
+    y: drawn.y + ((overtake.y + overtake.h - (up.y + up.h)) / both.flat.frame.H) * 100,
+    scale: 1,
+  };
   check('placements: Shift up placed where the top row would go keeps one row', placedBoth({ shiftUp: ontoOvertake }));
 }
 
