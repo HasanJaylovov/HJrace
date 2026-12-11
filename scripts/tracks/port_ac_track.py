@@ -3835,12 +3835,75 @@ def sync_track_configs(built_tracks):
 WALL_BANKED_MAX_NY = 0.8
 
 
+def raycast_leaning_walls(T, xz, rgt, yc, bank, max_d, min_d):
+    """raycast_walls_3d for wall faces leaning over the road (bt.wall_lean): each face is cut by the upright plane across
+    the road at the sample, and met at the nearest point of that cut a car's height over the road (0.15-1.5 m, as
+    raycast_walls_3d's test), not by its outline seen from above. Riverside's Turn 9 wall is a face 31 m tall whose
+    top hangs 5 m in over the banking: by its outline, the barrier stood 5.1 m inside the drawn wall"""
+    n = len(xz)
+    out = np.full((n, 2), max_d)
+    if not len(T):
+        return out
+    cen = T.mean(1)[:, [0, 2]]
+    reach = float(np.linalg.norm(T[:, :, [0, 2]] - cen[:, None], axis=2).max())
+    near = cKDTree(cen).query_ball_point(xz, max_d + reach)
+    edges = ((0, 1), (1, 2), (2, 0))
+    for i in range(n):
+        if not near[i]:
+            continue
+        P = T[near[i]]
+        rel = P[:, :, [0, 2]] - xz[i]
+        lat = rel @ rgt[i]
+        along = rel @ np.array([-rgt[i][1], rgt[i][0]])
+        y = P[:, :, 1]
+        # where the face's edges cross the plane: up to three points (two of them one corner, when it lies on the plane)
+        ok, L, Y = [], [], []
+        for a, b in edges:
+            sa, sb = along[:, a], along[:, b]
+            c = (sa * sb <= 0) & (sa != sb)
+            u = np.where(c, sa / np.where(c, sa - sb, 1.0), 0.0)
+            ok.append(c)
+            L.append(lat[:, a] + u * (lat[:, b] - lat[:, a]))
+            Y.append(y[:, a] + u * (y[:, b] - y[:, a]))
+        ok, L, Y = np.stack(ok, 1), np.stack(L, 1), np.stack(Y, 1)
+        # the cut's two ends: the pair of crossings furthest apart
+        best = np.full(len(P), -1.0)
+        ends = np.zeros((len(P), 2), int)
+        for p, q in ((0, 1), (1, 2), (0, 2)):
+            d2 = np.where(ok[:, p] & ok[:, q], (L[:, p] - L[:, q]) ** 2 + (Y[:, p] - Y[:, q]) ** 2, -1.0)
+            better = d2 > best
+            best[better] = d2[better]
+            ends[better] = (p, q)
+        cut = best >= 0
+        k = np.arange(len(P))
+        L1, L2 = L[k, ends[:, 0]][cut], L[k, ends[:, 1]][cut]
+        Y1, Y2 = Y[k, ends[:, 0]][cut], Y[k, ends[:, 1]][cut]
+        # height over the road along the cut (the road's height at a lateral offset: the sample's, tilted by its bank)
+        g = math.sin(bank[i])
+        h1, h2 = Y1 - (yc[i] - g * L1), Y2 - (yc[i] - g * L2)
+        dh = h2 - h1
+        flat = np.abs(dh) < 1e-9
+        ua = np.where(flat, 0.0, (0.15 - h1) / np.where(flat, 1.0, dh))
+        ub = np.where(flat, 1.0, (1.5 - h1) / np.where(flat, 1.0, dh))
+        lo = np.maximum(0.0, np.minimum(ua, ub))
+        hi = np.minimum(1.0, np.maximum(ua, ub))
+        band = (lo <= hi) & (~flat | ((h1 >= 0.15) & (h1 <= 1.5)))
+        La, Lb = L1 + lo * (L2 - L1), L1 + hi * (L2 - L1)
+        for si, side in enumerate((-1.0, 1.0)):
+            t = np.minimum(side * La, side * Lb)
+            hit = band & (t >= min_d) & (t < max_d)
+            if hit.any():
+                out[i, si] = min(out[i, si], float(t[hit].min()))
+    return out
+
+
 def raycast_walls_3d(T_wall, xz, rgt, yc, bank, max_d, min_d=1.8, banked=False):
     """Raycast horizontal lateral rays from each sample directly against 3D 1WALL* triangles (including subdivided
     W-beam guardrail and tyre-wall strips with dh in 0.05..0.35 m that 2D wall_raster drops). `banked`
     (`bankedWalls`): a triangle's steepness is judged against the road's own plane at the sample (its bank) rather
     than the vertical, and the road's height at the hit from the bank's slope, so an oval's barrier standing square
-    to a 31° banking (|n_y| ~0.58) counts as one"""
+    to a 31° banking (|n_y| ~0.58) counts as one. Otherwise a face leaning over the road (bt.wall_lean) is met where it
+    stands at a car's height (raycast_leaning_walls)"""
     n = len(xz)
     out = np.full((n, 2), max_d)
     if len(T_wall) == 0:
@@ -3851,6 +3914,10 @@ def raycast_walls_3d(T_wall, xz, rgt, yc, bank, max_d, min_d=1.8, banked=False):
     ymin_t = T_wall[:, :, 1].min(1)
     ymax_t = T_wall[:, :, 1].max(1)
     keep = (nlen > 1e-6) & (ny < (WALL_BANKED_MAX_NY if banked else 0.55)) & ((ymax_t - ymin_t) > 0.05)
+    if not banked:
+        lean = keep & bt.wall_lean(T_wall)
+        out = raycast_leaning_walls(T_wall[lean], xz, rgt, yc, bank, max_d, min_d)
+        keep &= ~lean
     Tw = T_wall[keep]
     ymin_w = ymin_t[keep]
     ymax_w = ymax_t[keep]
@@ -3914,7 +3981,7 @@ def raycast_walls_3d(T_wall, xz, rgt, yc, bank, max_d, min_d=1.8, banked=False):
                 yb = yc[i] - side * math.sin(bank[i]) * t_hit
                 vert_ok = (y1_h > yb + 0.15) & (y0_h < yb + 1.5)
             if np.any(vert_ok):
-                out[i, si] = float(np.min(t_hit[vert_ok]))
+                out[i, si] = min(out[i, si], float(np.min(t_hit[vert_ok])))
     return out
 
 
@@ -6034,12 +6101,14 @@ def build_from_sources(tid, cfg, args, src):
     min_w = float(cfg.get('minWidthM', 8.5))
     max_w = float(cfg.get('maxWidthM', 22.0))
 
-    # Build 2D road raster from physics road triangles and cut along 1WALL* barrier faces
+    # Build 2D road raster from physics road triangles and cut along 1WALL* barrier faces (a face leaning over the road
+    # by its foot, bt.wall_feet: Riverside's Turn 9 wall hangs its top 5 m in over the banking)
     T_road = np.concatenate(phys_tris['road'], 0)
     T_wall = np.concatenate(phys_tris['wall'], 0) if phys_tris['wall'] else np.zeros((0, 3, 3))
+    T_wall_feet = bt.wall_feet(T_wall)
     R, trace, road = cl.build_masks(T_road, np.zeros(len(T_road), np.int32), [0], [])
     if len(T_wall):
-        bt.cut_masks(R, trace, road, {}, 1.0, T_wall)
+        bt.cut_masks(R, trace, road, {}, 1.0, T_wall_feet)
     p2p = None
     if cfg.get('pointToPoint'):
         p2p, xz0, w_ai, y_ai = (mod_p2p_loop if '_auto' in cfg else p2p_loop)(cfg, base, xz0, w_ai, y_ai, R, road, T_road)
@@ -6216,7 +6285,7 @@ def build_from_sources(tid, cfg, args, src):
                     f'{paving_apron[:, si].max():.1f} m; width now to {width.max():.1f} m')
 
     # 5. Kerbs, runoff, gravel, grass, walls
-    walls = bt.wall_raster(R, T_wall, np.zeros(len(T_wall), np.int32), 0.35) if len(T_wall) else {
+    walls = bt.wall_raster(R, T_wall_feet, np.zeros(len(T_wall_feet), np.int32), 0.35) if len(T_wall) else {
         'mask': np.zeros((R.H, R.W), bool),
         'ymin': np.full((R.H, R.W), np.inf),
         'ymax': np.full((R.H, R.W), -np.inf),
