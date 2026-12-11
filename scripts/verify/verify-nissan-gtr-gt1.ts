@@ -18,7 +18,8 @@ import { getActiveTrackData } from '../../src/lib/track-data';
 import { FlatGroundQuery } from '../../src/lib/sim/f12026-car/TrackColliderQuery';
 import { VehiclePhysics, type VehicleInputs } from '../../src/lib/sim/f12026-car/VehiclePhysics';
 import type { CarPhysicsConfig } from '../../src/lib/sim/f12026-car/F12026CarConfig';
-import { NISSAN_GTR_GT1_CONFIG, NISSAN_GTR_GT1_ELECTRONICS } from '../../src/lib/sim/gt3/NissanGtrGt1Config';
+import { NISSAN_GTR_GT1_CONFIG, NISSAN_GTR_GT1_DATA_CONFIG, NISSAN_GTR_GT1_ELECTRONICS } from '../../src/lib/sim/gt3/NissanGtrGt1Config';
+import { GT_BOP } from '../../src/lib/sim/gt3/gt-bop';
 import { NISSAN_GTR_GT1_PROFILE_CAR, NISSAN_GTR_GT1_SIM_PROFILE, createNissanGtrGt1Sim } from '../../src/lib/sim/gt3/NissanGtrGt1Sim';
 import { createAmgGt3Sim } from '../../src/lib/sim/gt3/AmgGt3Sim';
 import { createBmwM6Gt3Sim } from '../../src/lib/sim/gt3/BmwM6Gt3Sim';
@@ -56,6 +57,8 @@ const lerp = (lut: readonly (readonly [number, number])[], x: number) => {
 };
 
 const C = NISSAN_GTR_GT1_CONFIG as unknown as CarPhysicsConfig;
+/** The car as its mod's data has it, before its balance of performance (gt-bop.ts) */
+const D = NISSAN_GTR_GT1_DATA_CONFIG as unknown as CarPhysicsConfig;
 const K = NISSAN_GTR_GT1_CONFIG;
 const E = NISSAN_GTR_GT1_ELECTRONICS;
 const P = NISSAN_GTR_GT1_SIM_PROFILE;
@@ -157,7 +160,7 @@ console.log("\n== Against the mod's data");
     eq('ADJUST_STEP', (C.brakes.ebbStep ?? NaN) * 100, num('brakes.ini', 'DATA', 'ADJUST_STEP'));
     // The three carried compounds: the data's Soft (its default), Medium and Hard
     for (const [slot, idx] of [['soft', 1], ['medium', 2], ['hard', 3]] as const) {
-      const tyre = C.tyreCompounds[C.compoundSlots[slot]]!;
+      const tyre = D.tyreCompounds[D.compoundSlots[slot]]!;
       for (const [axle, base] of [['front', 'FRONT'], ['rear', 'REAR']] as const) {
         const sec = `${base}_${idx}`;
         const model = axle === 'front' ? tyre.modelData : { ...tyre.modelData, ...tyre.rearOverride?.modelData };
@@ -300,8 +303,8 @@ console.log('\n== Launch and straight line through the adapter');
     if (Number.isNaN(t100) && v >= 100) t100 = t;
     if (Number.isNaN(t200) && v >= 200) t200 = t;
   }
-  // 1325 kg on ≈ 393 kW at the wheels, 0.8 g of traction at 54 km/h on cold tyres (measure-ggv): a GT car's 3–4 s
-  check('0-100 km/h 3.0–4.0 s flat out with the TC (cold tyres)', t100 > 3.0 && t100 < 4.0, `${fmt(t100)} s, 0-200 ${fmt(t200)} s`);
+  // 1325 kg on ≈ 393 kW at the wheels, 0.9 g of traction at 54 km/h (measure-ggv): a GT car's 3–4 s
+  check('0-100 km/h 3.0–4.0 s flat out with the TC', t100 > 3.0 && t100 < 4.0, `${fmt(t100)} s, 0-200 ${fmt(t200)} s`);
   // Top speed: the 7250 rpm limiter in sixth, unless power and drag stop it first
   const cdA = NISSAN_GTR_GT1_PROFILE_CAR.dragCoef / (0.5 * 1.06);
   const clA = NISSAN_GTR_GT1_PROFILE_CAR.downforceCoef / (0.5 * 1.06);
@@ -337,7 +340,8 @@ console.log('\n== Braking through the adapter');
   };
   const abs = stop('semi_pro', 200);
   const raw = stop('pro', 200);
-  check('200→0 km/h with the ABS: 110–140 m', abs.dist > 110 && abs.dist < 140, `${fmt(abs.dist, 1)} m with ABS, ${fmt(raw.dist, 1)} m on the pro dials (max lock ${fmt(raw.lock)})`);
+  // 111 m on the mod's tyres, 106 m on its balance of performance's 9 % more grip (gt-bop.ts)
+  check('200→0 km/h with the ABS: 100–130 m', abs.dist > 100 && abs.dist < 130, `${fmt(abs.dist, 1)} m with ABS, ${fmt(raw.dist, 1)} m on the pro dials (max lock ${fmt(raw.lock)})`);
   // No ABS in the data: the 65 % front bias locks the rears first at low speed, and the car must still stop straight
   check('a stamp on the brakes with no ABS: straight, body slip under 3°, within 1 m of its line', raw.slip < 3 && raw.lateral < 1,
     `body slip at most ${fmt(raw.slip, 2)}°, ${fmt(raw.lateral, 2)} m off its line, ${fmt(raw.dist, 1)} m`);
@@ -388,7 +392,8 @@ console.log('\n== Answer to the wheel (no aids) and to the throttle (its own TC)
   // Flat out at 70 % of its grip in a 70 km/h corner, the steering held, on its own TC. Pro runs TC 2 (13.1 %), the dry
   // race level nearest the data's 17 %, and holds it under 10°. TC 1 (18 %, the data's loosest switch position) on the
   // one scale lets a slide be (the slide term fades in by TC 3, F12026CarSim): the rear steps out and the TC brings it
-  // back. The M6 on its TC 1 slides to ≈ 50°, the AMG to ≈ 12°
+  // back. The M6 on its TC 1 slides to ≈ 50°, the AMG to ≈ 12°. On the mod's tyres it slid to 18° 1.5 s in and was
+  // back under 10° 0.9 s later; on its balance of performance's grip it holds a 9-11° drift that peaks 3 s in
   const slow = 70 / 3.6;
   const slowSteer = steerFor(steadyRamp(make, slow), 0.7);
   const powerOn = (tcLevel?: number) => {
@@ -398,6 +403,7 @@ console.log('\n== Answer to the wheel (no aids) and to the throttle (its own TC)
     sim.teleportToDistance(1500, slow, 0);
     let integ = 0.3;
     let peak = 0;
+    let peakT = 0;
     let back = NaN;
     for (let t = 0; t < 7; t += DT) {
       const e = slow - sim.vxMs;
@@ -406,16 +412,16 @@ console.log('\n== Answer to the wheel (no aids) and to the throttle (its own TC)
       sim.step(DT, { throttle, brake: 0, analogSteer: Math.min(1, t) * slowSteer });
       const slip = (Math.abs(Math.atan2(sim.vyMs, Math.max(1, Math.abs(sim.vxMs)))) * 180) / Math.PI;
       if (t < 3) continue;
-      if (slip > peak) (peak = slip), (back = NaN);
-      if (peak > 10 && Number.isNaN(back) && slip < 10) back = t - 3;
+      if (slip > peak) (peak = slip), (peakT = t), (back = NaN);
+      if (peak > 10 && Number.isNaN(back) && slip < 10) back = t - peakT;
     }
     return { peak, back };
   };
   const tc2 = powerOn();
   const tc1 = powerOn(1);
-  check(`power-on at 70 km/h: pro's TC ${P.assistDials.pro.tcLevel} holds it under 10°, TC 1 slides and comes back (under 25°, under 10° again within 3 s)`,
+  check(`power-on at 70 km/h: pro's TC ${P.assistDials.pro.tcLevel} holds it under 10°, TC 1 slides and comes back (under 25°, under 10° again within 3 s of its peak)`,
     tc2.peak < 10 && tc1.peak < 25 && (tc1.peak < 10 || tc1.back < 3),
-    `TC ${P.assistDials.pro.tcLevel} peak ${fmt(tc2.peak, 1)}°; TC 1 peak ${fmt(tc1.peak, 1)}°${tc1.peak > 10 ? `, under 10° again after ${fmt(tc1.back, 2)} s` : ''}`);
+    `TC ${P.assistDials.pro.tcLevel} peak ${fmt(tc2.peak, 1)}°; TC 1 peak ${fmt(tc1.peak, 1)}°${tc1.peak > 10 ? `, under 10° again ${fmt(tc1.back, 2)} s after it` : ''}`);
   // Lift-off and the brakes in a fast corner: it tightens its line without letting go
   const fast = 160 / 3.6;
   const fastRamp = steadyRamp(make, fast);
@@ -492,6 +498,34 @@ console.log('\n== Ported body and liveries');
   }
 }
 
+console.log('\n== Balance of performance (gt-bop.ts)');
+{
+  // The car that races is its data on the series' spec tyre: every compound's μ × the line's grip, nothing else moved
+  const k = GT_BOP['nissan-gtr-gt1']?.gripScale ?? 1;
+  const off: string[] = [];
+  for (const [slot, tyre] of Object.entries(C.tyreCompounds)) {
+    const data = D.tyreCompounds[slot as keyof typeof D.tyreCompounds];
+    if (!tyre || !data) {
+      off.push(slot);
+      continue;
+    }
+    const rear = { ...tyre.modelData, ...tyre.rearOverride?.modelData };
+    const dataRear = { ...data.modelData, ...data.rearOverride?.modelData };
+    for (const [m, d] of [[tyre.modelData, data.modelData], [rear, dataRear]] as const) {
+      if (Math.abs(m.Dy0 / d.Dy0 - k) > 1e-12 || Math.abs(m.Dx0 / d.Dx0 - k) > 1e-12) off.push(slot);
+    }
+  }
+  const withoutMu = (x: unknown) => JSON.stringify(x, (key, v) => (key === 'Dy0' || key === 'Dx0' ? undefined : v));
+  check(`every compound's μ the data's × ${k}, sideways and along, front and rear`, k > 1 && off.length === 0, off.length ? `off: ${off.join(', ')}` : `${Object.keys(C.tyreCompounds).length} compounds`);
+  // The rack's torque grows with the grip: the wheel's full force with it, so a lap sits on the same share of the wheel
+  const ffbRef = (c: CarPhysicsConfig) => c.chassis.ffbReferenceNm ?? 600;
+  check(`the wheel's full force the data's × ${k}`, Math.abs(ffbRef(C) / ffbRef(D) - k) < 1e-12, `${fmt(ffbRef(D), 0)} → ${fmt(ffbRef(C), 1)} Nm`);
+  const rest = (c: CarPhysicsConfig) => JSON.stringify({ ...c, tyreCompounds: 0, chassis: { ...c.chassis, ffbReferenceNm: 0 } });
+  check("the rest the data's: weight, engine, aero, chassis, the tyres' load sensitivity, heat and wear",
+    withoutMu(C.tyreCompounds) === withoutMu(D.tyreCompounds) && rest(C) === rest(D),
+    `${fmt(C.chassis.totalMassKg, 0)} kg, ${fmt(Math.max(...C.engine.powerCurve.map(([, v]) => v)), 0)} kW at the curve's peak`);
+}
+
 console.log('\n== Autopilot round Rwanda against the M6 and the AMG');
 {
   const track = getActiveTrackData();
@@ -528,11 +562,13 @@ console.log('\n== Autopilot round Rwanda against the M6 and the AMG');
     const m6 = lap(createBmwM6Gt3Sim(track, root));
     const amg = lap(createAmgGt3Sim(track, root));
     const zonda = lap(createZondaC12rSim(track, root));
-    // Its data gives it a third less downforce than the M6's (CL·A 2.09 m² against ≈ 3.2) on tyres that start at the
-    // garage's 25 °C and warm slowly (no blankets in the data): it corners 13–21 % under the M6, for under half its drag
-    // (CD·A 0.54 m² against ≈ 1.25), so it loses in the corners what it gains on the straights
-    check("a flying lap completes 2–8 % behind the M6's and 6–14 % behind the AMG's, CG within 0.5 m of the edge and its kerb room",
-      g.done && g.lapS > m6.lapS * 1.02 && g.lapS < m6.lapS * 1.08 && g.lapS > amg.lapS * 1.06 && g.lapS < amg.lapS * 1.14 &&
+    // Its data gives it a third less downforce than the M6's (CL·A 2.09 m² against ≈ 3.2) and less tyre grip: it
+    // corners well under the M6, for under half its drag (CD·A 0.54 m² against ≈ 1.25), so it loses in the corners what
+    // it gains on the straights. Its balance of performance (gt-bop.ts) gives a driver the AMG's pace; the autopilot
+    // trails it by more, and by more in some cars than others, so the window is the class's: never ahead of the AMG,
+    // under 6 % behind it (4 % on its 9 % more grip)
+    check("a flying lap completes 0–6 % behind the AMG's, CG within 0.5 m of the edge and its kerb room",
+      g.done && g.lapS > amg.lapS && g.lapS < amg.lapS * 1.06 &&
       Math.max(g.beyond[1], g.beyond[2]) <= 0.5 && g.beyond[0] <= 1 && g.maxSlip < 10,
       `best ${fmt(g.lapS, 2)} s vs the M6's ${fmt(m6.lapS, 2)}, the AMG's ${fmt(amg.lapS, 2)} and the Zonda's ${fmt(zonda.lapS, 2)} s, top ${fmt(g.top, 0)} km/h (M6 ${fmt(m6.top, 0)}, AMG ${fmt(amg.top, 0)}, Zonda ${fmt(zonda.top, 0)}), CG ${fmt(Math.max(0, g.beyond[1], g.beyond[2]), 2)} m past the edge and its kerb room, max body slip ${fmt(g.maxSlip, 1)}°`);
   }

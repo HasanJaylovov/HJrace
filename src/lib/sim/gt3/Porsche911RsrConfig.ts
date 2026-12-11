@@ -35,6 +35,7 @@ import { deriveRainCompound } from '../f12026-car/F12026CarConfig';
 import { modBodyHeightM, modCornerStops } from '../mod-suspension';
 import { ABS_LEVEL_PEAK_SHARE } from '../abs-levels';
 import { tcLevelsForPeak, tcOneShare } from '../tc-levels';
+import { GT_BOP, withGtBop } from './gt-bop';
 
 /** Driveline efficiency of this model; the wheel torque curve is divided by it for crank torque */
 const DRIVELINE_EFFICIENCY = 0.92;
@@ -869,7 +870,8 @@ const TYRES = {
 /** Equivalent box 1.75 × 1.15 × 3.51 m [spec car.ini INERTIA, derived] */
 const box = (a: number, b: number) => (MASS / 12) * (a * a + b * b);
 
-export const PORSCHE_911_RSR_CONFIG = {
+/** The car as the mod's data has it, before its balance of performance (see `PORSCHE_911_RSR_CONFIG`) */
+export const PORSCHE_911_RSR_DATA_CONFIG = {
   screenName: 'Porsche 911 RSR',
   chassis: {
     // With driver, no fuel [spec TOTALMASS]
@@ -902,7 +904,7 @@ export const PORSCHE_911_RSR_CONFIG = {
     powerSteering: { steeringRatio: 11.5, deadbandNm: 2, rampNm: 15, maxRatio: 1.4, speedFadeMs: [20 / 3.6, 80 / 3.6] },
     // Its downforce and 42 mm trail load the rack a little past the M6's: at the GT3s' 600 Nm a RISE lap's p98 reads
     // 0.63, over the class's other cars (0.57-0.62). Full force at 620 Nm puts it at 0.61, a 150 km/h corner at 0.78 and
-    // parked at 30 % lock at 0.52 [est]
+    // parked at 30 % lock at 0.52 [est], on the mod's tyres; its balance of performance raises it with the grip (gt-bop.ts)
     ffbReferenceNm: 620,
     // The body's plan at barrier height, measured from porsche-911-rsr.glb (`scripts/cars/measure-car-plans.ts`): 4.59 m
     // long, 2.04 m wide
@@ -923,13 +925,16 @@ export const PORSCHE_911_RSR_CONFIG = {
     // Solid steel halfshafts with CV joints, as the GT3s' [est]
     halfshaft: { stiffnessNmPerRad: 11_500, dampingNmsPerRad: 31 },
   },
-  // 3900 Nm at full pedal, 64 % of it on the fronts [spec brakes.ini MAX_TORQUE, FRONT_SHARE]; the bias moves in 0.5 %
-  // steps in the cockpit [spec COCKPIT_ADJUSTABLE, ADJUST_STEP], the setup's 55–70 % [spec setup.ini FRONT_BIAS]. The
-  // data has no pad temperature curve: the pads grip the same at any heat. Iron discs [est]; 35 °C out of the garage,
-  // as the GT3s'. The handbrake's 200 Nm [spec HANDBRAKE_TORQUE]
+  // 3900 Nm at full pedal [spec brakes.ini MAX_TORQUE], 67 % of it on the fronts [setup]: the data's 64 % [spec
+  // FRONT_SHARE] left too much on the rears of a car with no ABS braking into a corner (part braking near the limit slid
+  // it 9-13°, the AMG under 4°; at 67 % it holds under 6°). Its full braking stays the data's (1.85 g from 162 km/h
+  // against 1.86; at 68 % it fell to 1.66 there, the fronts locking first). The bias moves in 0.5 % steps in the
+  // cockpit [spec COCKPIT_ADJUSTABLE, ADJUST_STEP], the setup's 55–70 % [spec setup.ini FRONT_BIAS]. The data has no
+  // pad temperature curve: the pads grip the same at any heat. Iron discs [est]; 35 °C out of the garage, as the GT3s'.
+  // The handbrake's 200 Nm [spec HANDBRAKE_TORQUE]
   brakes: {
     maxTorqueNm: 3900,
-    front_bias: 0.64,
+    front_bias: 0.67,
     handbrakeTorqueNm: 200,
     ebbStep: 0.005,
     brakeByWire: false,
@@ -953,6 +958,13 @@ export const PORSCHE_911_RSR_CONFIG = {
     wet: 'PhysicsTyreCompound_GT3_Wet',
   },
 } satisfies CarPhysicsConfig;
+
+/**
+ * The car that races: its data with the GT class's balance of performance laid over it [bop] (`GT_BOP` in gt-bop.ts:
+ * its tyres' grip, to the pace of the class's quickest). The data stays as it is in
+ * `PORSCHE_911_RSR_DATA_CONFIG`, which the car's suite checks against the mod's files
+ */
+export const PORSCHE_911_RSR_CONFIG = withGtBop(PORSCHE_911_RSR_DATA_CONFIG, GT_BOP['porsche-911-rsr']);
 
 /** The rear Soft's peak brake and drive slip as the tyre model reads them (`nominalPeakBrakeSlip`, `nominalPeakDriveSlip`) */
 const PEAK_BRAKE_SLIP = 0.0892;

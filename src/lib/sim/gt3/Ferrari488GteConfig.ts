@@ -35,6 +35,7 @@ import { acLagSeconds } from '../ac-physics-rate';
 import { modBodyHeightM, modCornerStops } from '../mod-suspension';
 import { ABS_LEVEL_PEAK_SHARE } from '../abs-levels';
 import { tcLevelsForPeak, tcOneShare } from '../tc-levels';
+import { GT_BOP, withGtBop } from './gt-bop';
 
 /** Driveline efficiency of this model; the wheel torque curve is divided by it for crank torque */
 const DRIVELINE_EFFICIENCY = 0.92;
@@ -866,7 +867,8 @@ const TYRES = {
 /** Equivalent box 1.78 × 1 × 4.02 m [spec car.ini INERTIA, derived] */
 const box = (a: number, b: number) => (MASS / 12) * (a * a + b * b);
 
-export const FERRARI_488_GTE_CONFIG = {
+/** The car as the mod's data has it, before its balance of performance (see `FERRARI_488_GTE_CONFIG`) */
+export const FERRARI_488_GTE_DATA_CONFIG = {
   screenName: 'Ferrari 488 GTE Evo',
   chassis: {
     // With driver, no fuel [spec TOTALMASS]
@@ -955,6 +957,13 @@ export const FERRARI_488_GTE_CONFIG = {
     wet: 'PhysicsTyreCompound_GT3_Wet',
   },
 } satisfies CarPhysicsConfig;
+
+/**
+ * The car that races: its data with the GT class's balance of performance laid over it [bop] (`GT_BOP` in gt-bop.ts;
+ * with the Mercedes-AMG GT3 it sets the class's pace, so it has no line and races as its data). The data stays as it is in
+ * `FERRARI_488_GTE_DATA_CONFIG`, which the car's suite checks against the mod's files
+ */
+export const FERRARI_488_GTE_CONFIG = withGtBop(FERRARI_488_GTE_DATA_CONFIG, GT_BOP['ferrari-488-gte']);
 
 /** The slick's peak brake and drive slip as the tyre model reads them (`nominalPeakBrakeSlip`, `nominalPeakDriveSlip`) */
 const PEAK_BRAKE_SLIP = 0.0901;

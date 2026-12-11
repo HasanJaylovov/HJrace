@@ -19,7 +19,8 @@ import { getActiveTrackData, setActiveTrack, type RawTrackJson } from '../../src
 import { FlatGroundQuery } from '../../src/lib/sim/f12026-car/TrackColliderQuery';
 import { VehiclePhysics, type VehicleInputs } from '../../src/lib/sim/f12026-car/VehiclePhysics';
 import type { CarPhysicsConfig, TyresCompoundData } from '../../src/lib/sim/f12026-car/F12026CarConfig';
-import { PORSCHE_911_RSR_CONFIG, PORSCHE_911_RSR_ELECTRONICS } from '../../src/lib/sim/gt3/Porsche911RsrConfig';
+import { PORSCHE_911_RSR_CONFIG, PORSCHE_911_RSR_DATA_CONFIG, PORSCHE_911_RSR_ELECTRONICS } from '../../src/lib/sim/gt3/Porsche911RsrConfig';
+import { GT_BOP } from '../../src/lib/sim/gt3/gt-bop';
 import { PORSCHE_911_RSR_PROFILE_CAR, PORSCHE_911_RSR_SIM_PROFILE, createPorsche911RsrSim } from '../../src/lib/sim/gt3/Porsche911RsrSim';
 import { createAmgGt3Sim } from '../../src/lib/sim/gt3/AmgGt3Sim';
 import { createBmwM6Gt3Sim } from '../../src/lib/sim/gt3/BmwM6Gt3Sim';
@@ -31,6 +32,7 @@ import { ABS_LEVEL_PEAK_SHARE } from '../../src/lib/sim/abs-levels';
 import { tcLevelsForPeak, tcOneShare } from '../../src/lib/sim/tc-levels';
 import { anyCarById } from '../../src/lib/cars/car-registry';
 import { loadGlbGeometry } from '../lib/glb-geometry';
+import { TCAM_CLEAR_OF_AERIALS } from '../../src/lib/ported-car-model';
 import { createFlatTestTrack } from '../lib/flat-track';
 import { midCorner, stepSteer, steadyRamp, steerFor } from '../lib/handling-tests';
 import { measureDownshift, measureUpshift } from '../lib/upshift-test';
@@ -57,6 +59,8 @@ const lerp = (lut: readonly (readonly [number, number])[], x: number) => {
 };
 
 const C = PORSCHE_911_RSR_CONFIG as unknown as CarPhysicsConfig;
+/** The car as its mod's data has it, before its balance of performance (gt-bop.ts) */
+const D = PORSCHE_911_RSR_DATA_CONFIG as unknown as CarPhysicsConfig;
 const K = PORSCHE_911_RSR_CONFIG;
 const E = PORSCHE_911_RSR_ELECTRONICS;
 const P = PORSCHE_911_RSR_SIM_PROFILE;
@@ -152,14 +156,16 @@ console.log("\n== Against the mod's data");
     eq('ARB REAR', C.suspensions.rear.arb, num('suspensions.ini', 'ARB', 'REAR'));
     // Brakes
     eq('MAX_TORQUE', C.brakes.maxTorqueNm, num('brakes.ini', 'DATA', 'MAX_TORQUE'));
-    eq('FRONT_SHARE', C.brakes.front_bias, num('brakes.ini', 'DATA', 'FRONT_SHARE'));
+    // The bias is a setup item: the car runs 67 %, the data's 64 % plus three, inside the setup's range (the config says why)
+    eq('FRONT_SHARE + 0.03', C.brakes.front_bias, num('brakes.ini', 'DATA', 'FRONT_SHARE') + 0.03);
+    eq('bias inside setup FRONT_BIAS', C.brakes.front_bias * 100 >= num('setup.ini', 'FRONT_BIAS', 'MIN') && C.brakes.front_bias * 100 <= num('setup.ini', 'FRONT_BIAS', 'MAX') ? 1 : 0, 1);
     eq('HANDBRAKE_TORQUE', C.brakes.handbrakeTorqueNm ?? NaN, num('brakes.ini', 'DATA', 'HANDBRAKE_TORQUE'));
     // The three slicks in their slots: the data's Soft, Medium and Hard (FRONT_1-3 / REAR_1-3), the Medium its default
     eq('COMPOUND_DEFAULT is the Medium', num('tyres.ini', 'COMPOUND_DEFAULT', 'INDEX'), 2);
     const slots: [TyresCompoundData, number][] = [
-      [C.tyreCompounds[C.compoundSlots.soft]!, 1],
-      [C.tyreCompounds[C.compoundSlots.medium]!, 2],
-      [C.tyreCompounds[C.compoundSlots.hard]!, 3],
+      [D.tyreCompounds[D.compoundSlots.soft]!, 1],
+      [D.tyreCompounds[D.compoundSlots.medium]!, 2],
+      [D.tyreCompounds[D.compoundSlots.hard]!, 3],
     ];
     for (const [tyre, i] of slots) {
       for (const [axle, base] of [['front', 'FRONT'], ['rear', 'REAR']] as const) {
@@ -409,6 +415,19 @@ console.log('\n== Handling (flat, no aids unless named)');
   const brake = midCorner(make, 120 / 3.6, steerFor(r120, 0.7), { throttle: 0, brake: 0.5 });
   check('lift at 200 km/h and half a pedal at 120 km/h mid-corner: no spin, under 6° of body slip', !lift.spun && !brake.spun && lift.peakSlipDeg < 6 && brake.peakSlipDeg < 6,
     `lift ${fmt(lift.peakSlipDeg, 1)}°, brake ${fmt(brake.peakSlipDeg, 1)}°`);
+  // Part braking near the limit, aids off: a steady corner at 60-90 % of the grip, then 30 % or 60 % of the pedal with the
+  // wheel held. At the data's 64 % bias light braking at 90 % of the grip slid it 9-13°; the AMG stays under 4°
+  let worstPart = 0;
+  const partCells: string[] = [];
+  for (const kmh of [220, 160]) {
+    const ramp = steadyRamp(make, kmh / 3.6);
+    for (const [frac, b] of [[0.6, 0.6], [0.75, 0.3], [0.75, 0.6], [0.9, 0.3]] as const) {
+      const r = midCorner(make, kmh / 3.6, steerFor(ramp, frac), { throttle: 0, brake: b });
+      worstPart = Math.max(worstPart, r.peakSlipDeg);
+      partCells.push(`${kmh}/${frac * 100}%/${b}: ${fmt(r.peakSlipDeg, 1)}°`);
+    }
+  }
+  check('part braking near the limit (60-90 % of the grip, 30-60 % pedal, aids off): body slip under 8°', worstPart < 8, partCells.join(', '));
   // Floored out of an 80 km/h corner on its own traction control (pro keeps it): the rear steps out and the TC catches
   // it; with it off the rear-engined car spins, as a GT3 does
   const powerOn = (tcOff: boolean) => {
@@ -506,7 +525,65 @@ console.log('\n== Ported body and liveries');
     const hidden = parts.filter(([, shownOn]) => !shownOn.includes('lm24')).map(([part]) => part);
     check('52 liveries, every file present, the Le Mans cars without the parts they leave out', skins.length === 52 && missing.length === 0 && lm24 > 0 && hidden.length > 0,
       missing.length ? `missing ${missing.join(', ')}` : `${lm24} Le Mans cars, without ${hidden.join(', ')}`);
+
+    // The T-cam the game uses (the GLB's sits 22 cm over the tip of a roof aerial, ported-car-model.ts says why): over
+    // the roof under it as the other ports' (22 cm), and nothing standing over the roof (the aerials, a post) in its
+    // frame (pitch and FOV the GLB's, 16:9)
+    const cams = (extras as { cameras?: Record<string, { pos: number[]; pitchDeg: number; fov: number }> } | undefined)?.cameras;
+    const tcamPos = TCAM_CLEAR_OF_AERIALS['porsche-911-rsr.glb'];
+    if (cams?.tcam && cams.cockpit) {
+      const [cx, cy, cz] = tcamPos;
+      const body: THREE.Vector3[] = [];
+      const model = loadGlbGeometry(glb);
+      model.updateMatrixWorld(true);
+      model.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh || !mesh.name.startsWith('BODY')) return;
+        const pos = mesh.geometry.getAttribute('position');
+        for (let i = 0; i < pos.count; i++) body.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld));
+      });
+      const roof = Math.max(...body.filter((v) => Math.abs(v.x - cx) < 0.2 && Math.abs(v.z - cz) < 0.05).map((v) => v.y));
+      const pitch = (cams.tcam.pitchDeg * Math.PI) / 180;
+      const tanV = Math.tan(((cams.tcam.fov / 2) * Math.PI) / 180);
+      const inView = body.filter((v) => {
+        if (v.y < roof + 0.05 || Math.abs(v.z - cz) > 1) return false;
+        const fwd = (v.y - cy) * Math.sin(pitch) + (v.z - cz) * Math.cos(pitch);
+        const up = (v.y - cy) * Math.cos(pitch) - (v.z - cz) * Math.sin(pitch);
+        return fwd > 0.01 && Math.abs(up / fwd) < tanV && Math.abs((v.x - cx) / fwd) < (tanV * 16) / 9;
+      });
+      check("T-cam 15-30 cm over the roof under it, nothing standing over the roof in its view (the GLB's over an aerial's tip)",
+        cy - roof >= 0.15 && cy - roof <= 0.3 && inView.length === 0,
+        `${fmt(cy - roof, 3)} m over the roof at ${fmt(roof, 3)} m, ${inView.length} vertices in view; the GLB's at ${fmt(cams.tcam.pos[1], 3)} m`);
+    }
   }
+}
+
+console.log('\n== Balance of performance (gt-bop.ts)');
+{
+  // The car that races is its data on the series' spec tyre: every compound's μ × the line's grip, nothing else moved
+  const k = GT_BOP['porsche-911-rsr']?.gripScale ?? 1;
+  const off: string[] = [];
+  for (const [slot, tyre] of Object.entries(C.tyreCompounds)) {
+    const data = D.tyreCompounds[slot as keyof typeof D.tyreCompounds];
+    if (!tyre || !data) {
+      off.push(slot);
+      continue;
+    }
+    const rear = { ...tyre.modelData, ...tyre.rearOverride?.modelData };
+    const dataRear = { ...data.modelData, ...data.rearOverride?.modelData };
+    for (const [m, d] of [[tyre.modelData, data.modelData], [rear, dataRear]] as const) {
+      if (Math.abs(m.Dy0 / d.Dy0 - k) > 1e-12 || Math.abs(m.Dx0 / d.Dx0 - k) > 1e-12) off.push(slot);
+    }
+  }
+  const withoutMu = (x: unknown) => JSON.stringify(x, (key, v) => (key === 'Dy0' || key === 'Dx0' ? undefined : v));
+  check(`every compound's μ the data's × ${k}, sideways and along, front and rear`, k > 1 && off.length === 0, off.length ? `off: ${off.join(', ')}` : `${Object.keys(C.tyreCompounds).length} compounds`);
+  // The rack's torque grows with the grip: the wheel's full force with it, so a lap sits on the same share of the wheel
+  const ffbRef = (c: CarPhysicsConfig) => c.chassis.ffbReferenceNm ?? 600;
+  check(`the wheel's full force the data's × ${k}`, Math.abs(ffbRef(C) / ffbRef(D) - k) < 1e-12, `${fmt(ffbRef(D), 0)} → ${fmt(ffbRef(C), 1)} Nm`);
+  const rest = (c: CarPhysicsConfig) => JSON.stringify({ ...c, tyreCompounds: 0, chassis: { ...c.chassis, ffbReferenceNm: 0 } });
+  check("the rest the data's: weight, engine, aero, chassis, the tyres' load sensitivity, heat and wear",
+    withoutMu(C.tyreCompounds) === withoutMu(D.tyreCompounds) && rest(C) === rest(D),
+    `${fmt(C.chassis.totalMassKg, 0)} kg, ${fmt(Math.max(...C.engine.powerCurve.map(([, v]) => v)), 0)} kW at the curve's peak`);
 }
 
 console.log('\n== Autopilot round Rwanda against the M6 and the AMG');
@@ -544,9 +621,11 @@ console.log('\n== Autopilot round Rwanda against the M6 and the AMG');
     const r = lap(createPorsche911RsrSim(track, root));
     const m6 = lap(createBmwM6Gt3Sim(track, root));
     const amg = lap(createAmgGt3Sim(track, root));
-    // A GTE on the mod's tyres: the M6's grip and pace, a GT3 AMG's 5 % ahead of both
-    check("a flying lap completes within 2 % ahead and 4 % behind the M6's and 2–9 % behind the AMG's, CG within 0.5 m of the edge and its kerb room",
-      r.done && r.lapS > m6.lapS * 0.98 && r.lapS < m6.lapS * 1.04 && r.lapS > amg.lapS * 1.02 && r.lapS < amg.lapS * 1.09 &&
+    // On the mod's tyres it ran the M6's pace, 5 % behind the AMG. Its balance of performance (gt-bop.ts) gives a driver
+    // the AMG's pace; the autopilot trails it by more, and by more in some cars than others, so the window is the
+    // class's: never ahead of the AMG, under 6 % behind it (2.5 % on its 13 % more grip, 5 % without)
+    check("a flying lap completes 0–6 % behind the AMG's, CG within 0.5 m of the edge and its kerb room",
+      r.done && r.lapS > amg.lapS && r.lapS < amg.lapS * 1.06 &&
       Math.max(r.beyond[1], r.beyond[2]) <= 0.5 && r.beyond[0] <= 1 && r.maxSlip < 10,
       `best ${fmt(r.lapS, 2)} s vs the M6's ${fmt(m6.lapS, 2)} and the AMG's ${fmt(amg.lapS, 2)} s, top ${fmt(r.top, 0)} km/h (M6 ${fmt(m6.top, 0)}, AMG ${fmt(amg.top, 0)}), CG ${fmt(Math.max(0, r.beyond[1], r.beyond[2]), 2)} m past the edge and its kerb room, max body slip ${fmt(r.maxSlip, 1)}°`);
   }
@@ -575,7 +654,7 @@ console.log('\n== Force feedback on a RISE lap');
     const p98 = samples[Math.floor(0.98 * (samples.length - 1))];
     const clipped = samples.filter((f) => f >= 0.99).length / Math.max(1, samples.length);
     check('the lap p98 of the wheel force sits with the class (0.55–0.65), no clipping', sim.telemetry.lapCount === lap0 + 1 && p98 > 0.55 && p98 < 0.65 && clipped < 0.005,
-      `p98 ${fmt(p98, 3)} at ${C.chassis.ffbReferenceNm} Nm, ${fmt(clipped * 100, 2)} % clipped`);
+      `p98 ${fmt(p98, 3)} at ${fmt(C.chassis.ffbReferenceNm!, 0)} Nm, ${fmt(clipped * 100, 2)} % clipped`);
   }
 }
 
