@@ -14,9 +14,9 @@ const formatTime = (seconds: number) => {
   return `${String(m).padStart(2, "0")}:${s.toFixed(2).padStart(5, "0")}`;
 };
 
-function makeCar(): THREE.Group {
+function makeCar(paintColor = 0xcaff00): THREE.Group {
   const car = new THREE.Group();
-  const paint = new THREE.MeshStandardMaterial({ color: 0xcaff00, metalness: 0.72, roughness: 0.25 });
+  const paint = new THREE.MeshStandardMaterial({ color: paintColor, metalness: 0.72, roughness: 0.25 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x10151b, metalness: 0.25, roughness: 0.72 });
   const glass = new THREE.MeshStandardMaterial({ color: 0x152c3a, metalness: 0.55, roughness: 0.18 });
   const light = new THREE.MeshStandardMaterial({ color: 0xf4f7ff, emissive: 0xb9d8ff, emissiveIntensity: 1.8 });
@@ -163,6 +163,19 @@ export default function QuickRacePage() {
     const car = makeCar();
     car.position.set(100, 0, 0);
     scene.add(car);
+
+    // Procedural AI traffic: original generic cars, not branded/licensed models.
+    const rivalPhases = [0.72, 1.48, 5.35];
+    const rivalSpeeds = [0.135, 0.118, 0.151];
+    const rivalCars = [0xe63946, 0x3a86ff, 0xf4a261].map((color, index) => {
+      const rival = makeCar(color);
+      rival.scale.setScalar(0.92);
+      const phase = rivalPhases[index];
+      rival.position.set(Math.cos(phase) * 100, 0, Math.sin(phase) * 65);
+      rival.rotation.y = Math.atan2(-Math.sin(phase) * 100, Math.cos(phase) * 65);
+      scene.add(rival);
+      return rival;
+    });
     const clock = new THREE.Clock();
     let velocity = 0;
     let yaw = 0;
@@ -206,8 +219,9 @@ export default function QuickRacePage() {
 
         const trackRadius = Math.sqrt((car.position.x / 100) ** 2 + (car.position.z / 65) ** 2);
         if (trackRadius < 0.86 || trackRadius > 1.14) velocity *= Math.pow(0.92, dt * 60);
-        const angle = Math.atan2(car.position.z / 65, car.position.x / 100);
-        if (previousAngle > 2.7 && angle < -2.7 && velocity > 8) {
+        const rawAngle = Math.atan2(car.position.z / 65, car.position.x / 100);
+        const angle = rawAngle < 0 ? rawAngle + Math.PI * 2 : rawAngle;
+        if (previousAngle > 5.8 && angle < 0.5 && velocity > 8) {
           currentLap += 1;
           if (lapElapsed < best) best = lapElapsed;
           setLap(currentLap);
@@ -215,6 +229,14 @@ export default function QuickRacePage() {
           lapElapsed = 0;
         }
         previousAngle = angle;
+
+        // Keep the AI pack circulating on the same oval while the player drives.
+        rivalCars.forEach((rival, index) => {
+          rivalPhases[index] = (rivalPhases[index] + rivalSpeeds[index] * dt) % (Math.PI * 2);
+          const phase = rivalPhases[index];
+          rival.position.set(Math.cos(phase) * 100, 0, Math.sin(phase) * 65);
+          rival.rotation.y = Math.atan2(-Math.sin(phase) * 100, Math.cos(phase) * 65);
+        });
 
         const target = new THREE.Vector3(
           car.position.x - Math.sin(yaw) * 11,
@@ -291,9 +313,10 @@ export default function QuickRacePage() {
         <div>
           <div className="text-xs font-black tracking-[0.32em] text-[#caff00]">HJ RACE / QUICK SESSION</div>
           <div className="mt-1 text-2xl font-black italic tracking-tight sm:text-4xl">STREET CIRCUIT</div>
-          <div className="mt-1 text-[10px] tracking-[0.2em] text-white/60">ARCADE TEST BUILD · PROCEDURAL TRACK</div>
+          <div className="mt-1 text-[10px] tracking-[0.2em] text-white/60">ARCADE RACE · PROCEDURAL TRACK · 3 AI RIVALS</div>
         </div>
         <div className="flex gap-2">
+          <div className="rounded-xl border border-[#caff00]/30 bg-black/55 px-3 py-2 text-right backdrop-blur"><div className="text-[9px] tracking-widest text-white/50">AI GRID</div><div className="font-mono text-xl font-bold text-[#caff00]">04</div></div>
           <div className="rounded-xl border border-white/15 bg-black/55 px-3 py-2 text-right backdrop-blur">
             <div className="text-[9px] tracking-widest text-white/50">LAP</div>
             <div className="font-mono text-xl font-bold">{String(lap + 1).padStart(2, "0")}</div>
@@ -340,7 +363,7 @@ export default function QuickRacePage() {
           <div className="w-full max-w-md rounded-3xl border border-white/15 bg-[#0a0d10]/90 p-7 shadow-2xl">
             <div className="text-xs font-black tracking-[0.3em] text-[#caff00]">HJ RACE</div>
             <h1 className="mt-2 text-4xl font-black italic">READY TO DRIVE?</h1>
-            <p className="mt-3 text-sm leading-6 text-white/65">Birinchi sinov poygasi. Avtomobilni boshqaring, tezlikni oshiring va trassada aylana bajaring.</p>
+            <p className="mt-3 text-sm leading-6 text-white/65">AI raqiblar bilan poygaga chiqing. Avtomobilni boshqaring, tezlikni oshiring va start chizig‘idan to‘liq aylana bajaring.</p>
             <div className="mt-5 grid grid-cols-2 gap-2 text-xs text-white/70">
               <div className="rounded-xl bg-white/5 p-3">W / ↑ — Gaz</div>
               <div className="rounded-xl bg-white/5 p-3">S / ↓ — Tormoz</div>
