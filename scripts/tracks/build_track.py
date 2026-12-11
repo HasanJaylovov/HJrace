@@ -57,10 +57,48 @@ WALL_CAP_M = 45.0
 BRANCH_MOUTH_M = 6.0
 BRANCH_CLOSE_GAP_M = 1.2
 BRANCH_CLOSE_PAD_M = 8.0
+# A wall face whose outline seen from above spreads more than this across its height (m) leans over the road (wall_lean)
+WALL_LEAN_M = 0.3
+# A leaning face stands for a barrier by its lowest this many metres (wall_feet): enough for a foot buried a few metres
+# under the ground to still reach a car's height over it
+WALL_FOOT_BAND_M = 4.0
 
 
 def log(*a):
     print(*a, flush=True)
+
+
+def wall_lean(T):
+    """Wall triangles (N, 3, 3) leaning over the road: their outline seen from above spreads more than WALL_LEAN_M across
+    their height. LilSki's Riverside walls are faces 20-80 m tall, a few of them leaning in by 2-5 m; seen from above,
+    their top edge stood for the barrier, metres inside the drawn wall at their foot"""
+    if not len(T):
+        return np.zeros(0, bool)
+    n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+    ln = np.linalg.norm(n, axis=1)
+    ny = np.abs(n[:, 1]) / np.maximum(ln, 1e-12)
+    h = T[:, :, 1].max(1) - T[:, :, 1].min(1)
+    return (ln > 1e-9) & (h * ny / np.sqrt(np.maximum(1.0 - ny * ny, 1e-9)) > WALL_LEAN_M)
+
+
+def wall_feet(T, band=WALL_FOOT_BAND_M):
+    """Wall triangles with the leaning ones (wall_lean) cut down to their lowest `band` metres, for the plan-view tests
+    (the road raster's cut, the wall raster), so a face stands where its foot is rather than where its top hangs"""
+    lean = wall_lean(T)
+    if not lean.any():
+        return T
+    out = [T[~lean]]
+    for tri in T[lean]:
+        top = tri[:, 1].min() + band
+        poly = []
+        for k in range(3):
+            a, b = tri[k], tri[(k + 1) % 3]
+            if a[1] <= top:
+                poly.append(a)
+            if (a[1] - top) * (b[1] - top) < 0:
+                poly.append(a + (b - a) * ((top - a[1]) / (b[1] - a[1])))
+        out += [np.array([poly[0], poly[j], poly[j + 1]])[None] for j in range(1, len(poly) - 1)]
+    return np.concatenate(out, 0)
 
 
 def periodic_interp_nan(a):

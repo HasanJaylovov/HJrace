@@ -1084,6 +1084,15 @@ AC_TRACKS = {
     },
     'riverside': {
         'folder': 'riverside',
+        # Some of its physics walls are faces 20-80 m tall that lean in over the road, which the converter used to measure
+        # by their top edge (raycast_leaning_walls): Turn 9's outside barrier stood 5.1 m inside the drawn wall, over
+        # the banked asphalt. --physics-only --shipped-samples measures the run-off and walls again in these stretches
+        # (m along the lap): Turn 9, the outside of Turn 6 (0.9 m), the right side from Turn 6 to Turn 7A (0.65 m) and the
+        # left side at 2750-2920 m (1.45 m)
+        'remeasureEdgesAt': [(1381, 1451), (1586, 2051), (2750, 2918), (4480, 4975)],
+        # Turn 9's banking is the mod's road out to the wall (01ROAD, valid track in the mod): past the lap's edge it is
+        # driven as track, the race's line kept on the lap's own width
+        'validRunoff': [{'from': 4480, 'to': 4975, 'side': 'left'}],
         # It drives on hidden kerb meshes and draws its kerbs apart (relief p90 6.6 cm): kept as modelled, not the generic hump
         'modelledKerbs': True,
         # The run into Turn 7A crests at R ~280 m (s ~2010): the default R 400 m limit cut the road 0.34 m under the mod's,
@@ -1126,6 +1135,10 @@ AC_TRACKS = {
     },
     'riverside_short': {
         'folder': 'riverside',
+        # As the long course's: the walls measured again at Turn 9, the outside of Turn 6 and the right side from there to
+        # Turn 7A (remeasureEdgesAt), and Turn 9's banking driven as track (validRunoff)
+        'remeasureEdgesAt': [(1382, 1452), (1577, 2052), (3281, 3777)],
+        'validRunoff': [{'from': 3281, 'to': 3777, 'side': 'left'}],
         # It drives on hidden kerb meshes and draws its kerbs apart (relief p90 6.6 cm): kept as modelled, not the generic hump
         'modelledKerbs': True,
         # The run into Turn 7A crests at R ~280 m (s ~2010): the default R 400 m limit cut the road 0.34 m under the mod's,
@@ -1162,6 +1175,10 @@ AC_TRACKS = {
     },
     'riverside_nascar': {
         'folder': 'riverside',
+        # As the long course's: the walls measured again at Turn 9, the outside of Turn 6 and the left side after it, 1.4 m
+        # in (remeasureEdgesAt), and Turn 9's banking driven as track (validRunoff)
+        'remeasureEdgesAt': [(1381, 1451), (1511, 1838), (3400, 3895)],
+        'validRunoff': [{'from': 3400, 'to': 3895, 'side': 'left'}],
         # It drives on hidden kerb meshes and draws its kerbs apart (relief p90 6.6 cm): kept as modelled, not the generic hump
         'modelledKerbs': True,
         'layout_dir': 'nascar',
@@ -1960,6 +1977,26 @@ DRIFT_SLOTS = 32
 # of the neighbouring tiles out)
 DRIFT_TILE = 256
 DRIFT_GUTTER = 8
+
+
+def apply_texture_patches(cfg, tex_pool):
+    """`texturePatches`: {texture: [(x0, y0, x1, y1) as fractions of its width and height]}, each rectangle painted over
+    in its own median colour: a panel of a sign atlas that must not be drawn, where hiding by texture would take every
+    other sign on the atlas with it. Also run by scripts/tracks/hires_track_textures.py on the larger originals"""
+    for tname, rects in cfg.get('texturePatches', {}).items():
+        if tname not in tex_pool:
+            log(f'  texture patch: {tname} not found')
+            continue
+        im = decode_rgba(tex_pool[tname])
+        a = np.asarray(im).copy()
+        h, w = a.shape[:2]
+        for x0, y0, x1, y1 in rects:
+            r = (slice(round(y0 * h), round(y1 * h)), slice(round(x0 * w), round(x1 * w)))
+            a[r[0], r[1], :3] = np.median(a[r[0], r[1], :3].reshape(-1, 3), 0).astype(np.uint8)
+        buf = io.BytesIO()
+        Image.fromarray(a, 'RGBA').save(buf, 'PNG')
+        tex_pool[tname] = buf.getvalue()
+        log(f'  texture patch: {tname}, {len(rects)} rectangle(s) painted over')
 
 
 def merge_kn5_assets(t_dict, mats, kf, tex_pool, materials, seen_mat_names):
@@ -3835,12 +3872,75 @@ def sync_track_configs(built_tracks):
 WALL_BANKED_MAX_NY = 0.8
 
 
+def raycast_leaning_walls(T, xz, rgt, yc, bank, max_d, min_d):
+    """raycast_walls_3d for wall faces leaning over the road (bt.wall_lean): each face is cut by the upright plane across
+    the road at the sample, and met at the nearest point of that cut a car's height over the road (0.15-1.5 m, as
+    raycast_walls_3d's test), not by its outline seen from above. Riverside's Turn 9 wall is a face 31 m tall whose
+    top hangs 5 m in over the banking: by its outline, the barrier stood 5.1 m inside the drawn wall"""
+    n = len(xz)
+    out = np.full((n, 2), max_d)
+    if not len(T):
+        return out
+    cen = T.mean(1)[:, [0, 2]]
+    reach = float(np.linalg.norm(T[:, :, [0, 2]] - cen[:, None], axis=2).max())
+    near = cKDTree(cen).query_ball_point(xz, max_d + reach)
+    edges = ((0, 1), (1, 2), (2, 0))
+    for i in range(n):
+        if not near[i]:
+            continue
+        P = T[near[i]]
+        rel = P[:, :, [0, 2]] - xz[i]
+        lat = rel @ rgt[i]
+        along = rel @ np.array([-rgt[i][1], rgt[i][0]])
+        y = P[:, :, 1]
+        # where the face's edges cross the plane: up to three points (two of them one corner, when it lies on the plane)
+        ok, L, Y = [], [], []
+        for a, b in edges:
+            sa, sb = along[:, a], along[:, b]
+            c = (sa * sb <= 0) & (sa != sb)
+            u = np.where(c, sa / np.where(c, sa - sb, 1.0), 0.0)
+            ok.append(c)
+            L.append(lat[:, a] + u * (lat[:, b] - lat[:, a]))
+            Y.append(y[:, a] + u * (y[:, b] - y[:, a]))
+        ok, L, Y = np.stack(ok, 1), np.stack(L, 1), np.stack(Y, 1)
+        # the cut's two ends: the pair of crossings furthest apart
+        best = np.full(len(P), -1.0)
+        ends = np.zeros((len(P), 2), int)
+        for p, q in ((0, 1), (1, 2), (0, 2)):
+            d2 = np.where(ok[:, p] & ok[:, q], (L[:, p] - L[:, q]) ** 2 + (Y[:, p] - Y[:, q]) ** 2, -1.0)
+            better = d2 > best
+            best[better] = d2[better]
+            ends[better] = (p, q)
+        cut = best >= 0
+        k = np.arange(len(P))
+        L1, L2 = L[k, ends[:, 0]][cut], L[k, ends[:, 1]][cut]
+        Y1, Y2 = Y[k, ends[:, 0]][cut], Y[k, ends[:, 1]][cut]
+        # height over the road along the cut (the road's height at a lateral offset: the sample's, tilted by its bank)
+        g = math.sin(bank[i])
+        h1, h2 = Y1 - (yc[i] - g * L1), Y2 - (yc[i] - g * L2)
+        dh = h2 - h1
+        flat = np.abs(dh) < 1e-9
+        ua = np.where(flat, 0.0, (0.15 - h1) / np.where(flat, 1.0, dh))
+        ub = np.where(flat, 1.0, (1.5 - h1) / np.where(flat, 1.0, dh))
+        lo = np.maximum(0.0, np.minimum(ua, ub))
+        hi = np.minimum(1.0, np.maximum(ua, ub))
+        band = (lo <= hi) & (~flat | ((h1 >= 0.15) & (h1 <= 1.5)))
+        La, Lb = L1 + lo * (L2 - L1), L1 + hi * (L2 - L1)
+        for si, side in enumerate((-1.0, 1.0)):
+            t = np.minimum(side * La, side * Lb)
+            hit = band & (t >= min_d) & (t < max_d)
+            if hit.any():
+                out[i, si] = min(out[i, si], float(t[hit].min()))
+    return out
+
+
 def raycast_walls_3d(T_wall, xz, rgt, yc, bank, max_d, min_d=1.8, banked=False):
     """Raycast horizontal lateral rays from each sample directly against 3D 1WALL* triangles (including subdivided
     W-beam guardrail and tyre-wall strips with dh in 0.05..0.35 m that 2D wall_raster drops). `banked`
     (`bankedWalls`): a triangle's steepness is judged against the road's own plane at the sample (its bank) rather
     than the vertical, and the road's height at the hit from the bank's slope, so an oval's barrier standing square
-    to a 31° banking (|n_y| ~0.58) counts as one"""
+    to a 31° banking (|n_y| ~0.58) counts as one. Otherwise a face leaning over the road (bt.wall_lean) is met where it
+    stands at a car's height (raycast_leaning_walls)"""
     n = len(xz)
     out = np.full((n, 2), max_d)
     if len(T_wall) == 0:
@@ -3851,6 +3951,10 @@ def raycast_walls_3d(T_wall, xz, rgt, yc, bank, max_d, min_d=1.8, banked=False):
     ymin_t = T_wall[:, :, 1].min(1)
     ymax_t = T_wall[:, :, 1].max(1)
     keep = (nlen > 1e-6) & (ny < (WALL_BANKED_MAX_NY if banked else 0.55)) & ((ymax_t - ymin_t) > 0.05)
+    if not banked:
+        lean = keep & bt.wall_lean(T_wall)
+        out = raycast_leaning_walls(T_wall[lean], xz, rgt, yc, bank, max_d, min_d)
+        keep &= ~lean
     Tw = T_wall[keep]
     ymin_w = ymin_t[keep]
     ymax_w = ymax_t[keep]
@@ -3914,7 +4018,7 @@ def raycast_walls_3d(T_wall, xz, rgt, yc, bank, max_d, min_d=1.8, banked=False):
                 yb = yc[i] - side * math.sin(bank[i]) * t_hit
                 vert_ok = (y1_h > yb + 0.15) & (y0_h < yb + 1.5)
             if np.any(vert_ok):
-                out[i, si] = float(np.min(t_hit[vert_ok]))
+                out[i, si] = min(out[i, si], float(np.min(t_hit[vert_ok])))
     return out
 
 
@@ -4948,23 +5052,7 @@ def build_ac_track(tid, cfg, args):
                 n_skin += 1
         log(f'  skin {cfg["skinDir"]}: {n_skin} textures replaced')
 
-    # `texturePatches`: {texture: [(x0, y0, x1, y1) as fractions of its width and height]}, each rectangle painted over
-    # in its own median colour: a panel of a sign atlas that must not be drawn, where hiding by texture would take
-    # every other sign on the atlas with it
-    for tname, rects in cfg.get('texturePatches', {}).items():
-        if tname not in tex_pool:
-            log(f'  texture patch: {tname} not found')
-            continue
-        im = decode_rgba(tex_pool[tname])
-        a = np.asarray(im).copy()
-        h, w = a.shape[:2]
-        for x0, y0, x1, y1 in rects:
-            r = (slice(round(y0 * h), round(y1 * h)), slice(round(x0 * w), round(x1 * w)))
-            a[r[0], r[1], :3] = np.median(a[r[0], r[1], :3].reshape(-1, 3), 0).astype(np.uint8)
-        buf = io.BytesIO()
-        Image.fromarray(a, 'RGBA').save(buf, 'PNG')
-        tex_pool[tname] = buf.getvalue()
-        log(f'  texture patch: {tname}, {len(rects)} rectangle(s) painted over')
+    apply_texture_patches(cfg, tex_pool)
 
     stage(0.3, 'finding its course')
     # 2. Extract centreline & AI racing line from fast_lane.ai
@@ -5956,16 +6044,15 @@ def write_physics_glb(extra_meshes, out_path):
     log(f'  wrote {out_path}: {", ".join(n["name"][len("Track_"):] for n in nodes)}')
 
 
-def shipped_sample_rows(json_out, n):
+def shipped_sample_rows(json_out):
     """`--shipped-samples`: the rows the shipped track data was built from (its centreline, heights across, widths,
     banking, kerbs, run-off, gravel and walls) and its model offset, for a physics rebuild that keeps to them where
-    this porter no longer finds the same ones (Grobnik's centreline lies 8 cm from today's, at most 22 cm). The
-    shipped rounding (a millimetre, a centimetre for widths) is all that sets the two apart"""
+    this porter no longer finds the same ones (Grobnik's centreline lies 8 cm from today's, at most 22 cm; Riverside's
+    lap is 6 m longer today, round Turn 9's banking, one sample more). The shipped rounding (a millimetre, a
+    centimetre for widths) is all that sets the two apart"""
     with open(json_out, encoding='utf-8') as f:
         d = json.load(f)
     S = d['samples']
-    if len(S) != n:
-        raise SystemExit(f'--shipped-samples: the shipped track data has {len(S)} samples, this build {n}')
     off = -np.array(d['metadata']['modelOffset'], float)
     p = np.array([s['p'] for s in S], float) + off
     L = float(d['metadata']['lengthMeters'])
@@ -5983,6 +6070,25 @@ def shipped_sample_rows(json_out, n):
         'L': L,
         'off': off,
     }
+
+
+EDGE_ROW_KEYS = ('rL', 'rR', 'gL', 'gR', 'wL', 'wR')
+
+
+def write_remeasured_edges(json_out, data, remeasured):
+    """`--physics-only --shipped-samples` with `remeasureEdgesAt`: the track data's run-off, gravel and wall rows (rL/rR,
+    gL/gR, wL/wR) in those stretches take the ones measured again, so the track data describes the walls its physics
+    has (the AI keeps its room to them, the marshals and flag panels stand behind them). Nothing else in it changes. The
+    file is written as Python writes JSON (docs/PORTING-TRACKS.md: re-serialise it as the game's tools write it)"""
+    with open(json_out, encoding='utf-8') as f:
+        shipped = json.load(f)
+    S, new = shipped['samples'], data['samples']
+    for i in np.where(remeasured)[0]:
+        for k in EDGE_ROW_KEYS:
+            S[i][k] = new[i][k]
+    with open(json_out, 'w', encoding='utf-8') as f:
+        json.dump(shipped, f, separators=(',', ':'), ensure_ascii=False)
+    log(f'  physics only: {json_out}: run-off, gravel and wall rows of {int(remeasured.sum())} samples measured again')
 
 
 def compare_shipped_samples(json_out, data):
@@ -6034,12 +6140,14 @@ def build_from_sources(tid, cfg, args, src):
     min_w = float(cfg.get('minWidthM', 8.5))
     max_w = float(cfg.get('maxWidthM', 22.0))
 
-    # Build 2D road raster from physics road triangles and cut along 1WALL* barrier faces
+    # Build 2D road raster from physics road triangles and cut along 1WALL* barrier faces (a face leaning over the road
+    # by its foot, bt.wall_feet: Riverside's Turn 9 wall hangs its top 5 m in over the banking)
     T_road = np.concatenate(phys_tris['road'], 0)
     T_wall = np.concatenate(phys_tris['wall'], 0) if phys_tris['wall'] else np.zeros((0, 3, 3))
+    T_wall_feet = bt.wall_feet(T_wall)
     R, trace, road = cl.build_masks(T_road, np.zeros(len(T_road), np.int32), [0], [])
     if len(T_wall):
-        bt.cut_masks(R, trace, road, {}, 1.0, T_wall)
+        bt.cut_masks(R, trace, road, {}, 1.0, T_wall_feet)
     p2p = None
     if cfg.get('pointToPoint'):
         p2p, xz0, w_ai, y_ai = (mod_p2p_loop if '_auto' in cfg else p2p_loop)(cfg, base, xz0, w_ai, y_ai, R, road, T_road)
@@ -6215,8 +6323,32 @@ def build_from_sources(tid, cfg, args, src):
                     f'{widen[:, si].max():.1f} m (median {np.median(widen[on, si]):.1f}), apron past it up to '
                     f'{paving_apron[:, si].max():.1f} m; width now to {width.max():.1f} m')
 
+    shipped = None
+    if getattr(args, 'shipped_samples', False):
+        # The shipped rows in place of this build's: its kerbs, run-off, gravel and walls are measured on them below
+        # (wall_open and closure, which the track data does not keep, with them), then the shipped ones take their place
+        # except where the circuit's entry says to keep these (`remeasureEdgesAt`)
+        shipped = shipped_sample_rows(os.path.join(ROOT, 'public', 'tracks', tid, 'track_data.json'))
+        if len(shipped['xz']) != n and (p2p or paving_apron is not None):
+            raise SystemExit(f'--shipped-samples: the shipped track data has {len(shipped["xz"])} samples, this build {n}')
+        # each shipped sample's distance from this build's centreline (its nearest sample's segments either side)
+        j = cKDTree(xz).query(shipped['xz'])[1]
+        moved = np.full(len(j), np.inf)
+        for a, b in ((j - 1) % n, j), (j, (j + 1) % n):
+            ab = xz[b] - xz[a]
+            u = np.clip(np.einsum('ij,ij->i', shipped['xz'] - xz[a], ab) / np.maximum(np.einsum('ij,ij->i', ab, ab), 1e-12), 0, 1)
+            moved = np.minimum(moved, np.linalg.norm(shipped['xz'] - (xz[a] + ab * u[:, None]), axis=1))
+        xz, yc, yprof, width, bank = shipped['xz'], shipped['yc'], shipped['yprof'], shipped['width'], shipped['bank']
+        n = len(xz)
+        L = shipped['L']
+        ds = L / n
+        tan2 = cl.tangents(xz)
+        rgt2 = cl.rights(tan2)
+        log(f'  shipped samples: the physics follow the shipped track data\'s rows (this build\'s centreline lay '
+            f'{1000 * np.median(moved):.0f} mm from them, {1000 * moved.max():.0f} mm at most)')
+
     # 5. Kerbs, runoff, gravel, grass, walls
-    walls = bt.wall_raster(R, T_wall, np.zeros(len(T_wall), np.int32), 0.35) if len(T_wall) else {
+    walls = bt.wall_raster(R, T_wall_feet, np.zeros(len(T_wall_feet), np.int32), 0.35) if len(T_wall) else {
         'mask': np.zeros((R.H, R.W), bool),
         'ymin': np.full((R.H, R.W), np.inf),
         'ymax': np.full((R.H, R.W), -np.inf),
@@ -6379,20 +6511,23 @@ def build_from_sources(tid, cfg, args, src):
         closure[dead] = False
     log(f'  kerbs L={kerbL.mean():.2f} R={kerbR.mean():.2f} (scan_kerbs={use_scan_kerbs}), runoff med={np.median(run):.1f} m, gravel={np.mean(grav > 1):.2f}, wall med L={np.median(wall[:, 0]):.1f} R={np.median(wall[:, 1]):.1f} m')
 
-    shipped = None
-    if getattr(args, 'shipped_samples', False):
-        # The shipped rows in place of this build's (wall_open and closure, which the track data does not keep, are
-        # this build's)
-        shipped = shipped_sample_rows(os.path.join(ROOT, 'public', 'tracks', tid, 'track_data.json'), n)
-        moved = np.linalg.norm(shipped['xz'] - xz, axis=1)
-        xz, yc, yprof, width, bank = shipped['xz'], shipped['yc'], shipped['yprof'], shipped['width'], shipped['bank']
-        kerbL, kerbR, run, grav, wall = shipped['kerbL'], shipped['kerbR'], shipped['run'], shipped['grav'], shipped['wall']
-        L = shipped['L']
-        ds = L / n
-        tan2 = cl.tangents(xz)
-        rgt2 = cl.rights(tan2)
-        log(f'  shipped samples: the physics follow the shipped track data\'s rows (this build\'s centreline lay '
-            f'{1000 * np.median(moved):.0f} mm from them, {1000 * moved.max():.0f} mm at most)')
+    remeasured = None
+    if shipped is not None:
+        # The shipped kerbs, run-off, gravel and walls in place of the ones measured on its rows above, except in the
+        # `remeasureEdgesAt` stretches
+        remeasured = np.zeros(n, bool)
+        sm = np.arange(n) * ds
+        for s0, s1 in cfg.get('remeasureEdgesAt', ()):
+            remeasured |= (sm >= s0) & (sm <= s1) if s0 <= s1 else (sm >= s0) | (sm <= s1)
+        keep = ~remeasured[:, None]
+        kerbL, kerbR = shipped['kerbL'], shipped['kerbR']
+        run = np.where(keep, shipped['run'], run)
+        grav = np.where(keep, shipped['grav'], grav)
+        wall = np.where(keep, shipped['wall'], wall)
+        if remeasured.any():
+            moved = np.abs(wall - shipped['wall'])[remeasured]
+            log(f'  shipped samples: run-off, gravel and walls measured again over {int(remeasured.sum())} samples '
+                f'(remeasureEdgesAt): the walls moved by up to {moved[:, 0].max():.2f} m left, {moved[:, 1].max():.2f} m right')
 
     # 6. Assemble track_data.json
     off = np.array([
@@ -6540,6 +6675,8 @@ def build_from_sources(tid, cfg, args, src):
     physics_only = getattr(args, 'physics_only', False)
     if physics_only:
         compare_shipped_samples(json_out, data)
+        if remeasured is not None and remeasured.any():
+            write_remeasured_edges(json_out, data, remeasured)
     else:
         carried = keep_lines and carry_previous_lines(json_out, data)
         with open(json_out, 'w', encoding='utf-8') as f:
