@@ -50,6 +50,9 @@ function trianglesOf(src: LampIslandSource): number[] {
 }
 
 const insideTri = (px: number, py: number, ax: number, ay: number, bx: number, by: number, cx: number, cy: number): boolean => {
+  // Degenerate (zero-area) UV triangles never contain a point
+  const area2 = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+  if (Math.abs(area2) <= 1e-12) return false;
   const d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by);
   const d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy);
   const d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay);
@@ -89,7 +92,10 @@ export function islandGlowPerTriangle(us: ArrayLike<number>, vs: ArrayLike<numbe
   for (const [u, v, glow = 1] of islands) {
     for (let t = 0; t < triCount; t++) {
       const i = t * 3;
-      if (insideTri(u, v, us[i], vs[i], us[i + 1], vs[i + 1], us[i + 2], vs[i + 2])) {
+      // Match canvas drawing: shift each triangle's integer UV tile into 0-1
+      const ox = Math.floor(Math.min(us[i], us[i + 1], us[i + 2]));
+      const oy = Math.floor(Math.min(vs[i], vs[i + 1], vs[i + 2]));
+      if (insideTri(u, v, us[i] - ox, vs[i] - oy, us[i + 1] - ox, vs[i + 1] - oy, us[i + 2] - ox, vs[i + 2] - oy)) {
         const r = find(t);
         glowOf.set(r, Math.max(glowOf.get(r) ?? 0, glow));
       }
