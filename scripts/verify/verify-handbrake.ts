@@ -181,6 +181,8 @@ const lap = (t: number): Partial<ControlInputs> => ({
   analogSteer: 0.05 * Math.sin(t),
 });
 
+// The modern race cars have none: the 911 RSR's data has a token 200 Nm, which slowed it 2.9 km/h more than coasting
+// in the pull below, and a GTE car has no handbrake for the driver, so the port carries 0 (Porsche911RsrConfig)
 const withHandbrake = VEHICLE_MODEL_IDS.filter((id) => (TC_CARS[id](track).config.brakes.handbrakeTorqueNm ?? 0) > 0);
 check(
   'the cars with a handbrake are the road and classic cars and the Zonda',

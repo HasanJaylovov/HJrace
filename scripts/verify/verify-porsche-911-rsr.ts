@@ -159,7 +159,8 @@ console.log("\n== Against the mod's data");
     // The bias is a setup item: the car runs 67 %, the data's 64 % plus three, inside the setup's range (the config says why)
     eq('FRONT_SHARE + 0.03', C.brakes.front_bias, num('brakes.ini', 'DATA', 'FRONT_SHARE') + 0.03);
     eq('bias inside setup FRONT_BIAS', C.brakes.front_bias * 100 >= num('setup.ini', 'FRONT_BIAS', 'MIN') && C.brakes.front_bias * 100 <= num('setup.ini', 'FRONT_BIAS', 'MAX') ? 1 : 0, 1);
-    eq('HANDBRAKE_TORQUE', C.brakes.handbrakeTorqueNm ?? NaN, num('brakes.ini', 'DATA', 'HANDBRAKE_TORQUE'));
+    // The data's 200 Nm handbrake isn't carried: a GTE car has none for the driver (the config says why)
+    eq('HANDBRAKE_TORQUE 200, not carried', C.brakes.handbrakeTorqueNm ?? NaN, num('brakes.ini', 'DATA', 'HANDBRAKE_TORQUE') === 200 ? 0 : NaN);
     // The three slicks in their slots: the data's Soft, Medium and Hard (FRONT_1-3 / REAR_1-3), the Medium its default
     eq('COMPOUND_DEFAULT is the Medium', num('tyres.ini', 'COMPOUND_DEFAULT', 'INDEX'), 2);
     const slots: [TyresCompoundData, number][] = [
