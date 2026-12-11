@@ -4,11 +4,15 @@
  * homepage components like BmcCodePanel can read or mint the key without pulling profile-file.ts
  * or player-settings.ts into the landing bundle.
  */
-const STORAGE_KEY = "bugesera.driverKey";
+export const DRIVER_KEY_STORAGE_KEY = "bugesera.driverKey";
 export const DRIVER_KEY_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
 
 /** The key minted while storage is blocked; lost with the page */
 let sessionKey: string | null = null;
+
+export function clearSessionDriverKey(): void {
+  sessionKey = null;
+}
 
 function base64Url(bytes: Uint8Array): string {
   let s = "";
@@ -19,7 +23,7 @@ function base64Url(bytes: Uint8Array): string {
 /** The saved key, or null when there is none (or storage is blocked) */
 export function loadDriverKey(): string | null {
   try {
-    const key = localStorage.getItem(STORAGE_KEY);
+    const key = localStorage.getItem(DRIVER_KEY_STORAGE_KEY);
     return key && DRIVER_KEY_PATTERN.test(key) ? key : null;
   } catch {
     return null;
@@ -28,7 +32,7 @@ export function loadDriverKey(): string | null {
 
 export function saveDriverKey(key: string): boolean {
   try {
-    localStorage.setItem(STORAGE_KEY, key);
+    localStorage.setItem(DRIVER_KEY_STORAGE_KEY, key);
     sessionKey = null;
     return true;
   } catch {

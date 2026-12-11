@@ -113,17 +113,33 @@ export function withBrowserLayout(pad: PadLike, laysOut = browserLaysOutPads()):
  */
 export function connectedPads(): PadLike[] {
   if (typeof navigator === "undefined" || typeof navigator.getGamepads !== "function") return [];
-  let pads: PadLike[] = navigator.getGamepads().filter((p): p is Gamepad => Boolean(p && p.connected !== false));
+  const slots = navigator.getGamepads();
+  let attached = 0;
+  for (const p of slots) if (p && p.connected !== false) attached++;
+  // Keyboard, mouse or touch: this runs every frame, and with nothing plugged in it stops early before
+  // allocating intermediate lists, closures, or duplicate-id maps
+  if (attached === 0 && padSourceEnrichers.length === 0) return [];
+  let pads: PadLike[] = [];
+  if (attached > 0) {
+    for (const p of slots) {
+      if (p && p.connected !== false) pads.push(p);
+    }
+  }
   for (const enrich of padSourceEnrichers) pads = enrich(pads);
+  if (pads.length === 0) return [];
   const laysOut = browserLaysOutPads();
+  if (pads.length === 1) {
+    if (laysOut) pads[0] = withBrowserLayout(pads[0], true);
+    return pads;
+  }
   const seen = new Map<string, number>();
-  return pads.map((pad) => {
-    const p = laysOut ? withBrowserLayout(pad, true) : pad;
+  for (let i = 0; i < pads.length; i++) {
+    const p = laysOut ? withBrowserLayout(pads[i], true) : pads[i];
     const n = (seen.get(p.id) ?? 0) + 1;
     seen.set(p.id, n);
-    if (n === 1) return p;
-    return copyPad(p, { id: `${p.id} #${n}` });
-  });
+    pads[i] = n === 1 ? p : copyPad(p, { id: `${p.id} #${n}` });
+  }
+  return pads;
 }
 
 /**

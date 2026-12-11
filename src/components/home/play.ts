@@ -1,6 +1,6 @@
 import { withBasePath } from "@/lib/base-path";
 import { careerHref, driveHref } from "@/lib/home/drive-link";
-import { readStoredLivery, writeStoredLiveryId } from "@/lib/settings/livery-storage";
+import { readStoredLivery, writeStoredLiveryId } from "@/lib/settings/interface-settings";
 import type { CustomLiveryColors } from "@/types/f1";
 
 /**

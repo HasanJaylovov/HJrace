@@ -19,7 +19,15 @@ import {
   readProfileEntries,
 } from "./profile-file";
 
-import { currentDriverKey, DRIVER_KEY_PATTERN as KEY_PATTERN, getOrCreateDriverKey, loadDriverKey, saveDriverKey } from "./driver-key-store";
+import {
+  clearSessionDriverKey,
+  currentDriverKey,
+  DRIVER_KEY_PATTERN as KEY_PATTERN,
+  DRIVER_KEY_STORAGE_KEY as STORAGE_KEY,
+  getOrCreateDriverKey,
+  loadDriverKey,
+  saveDriverKey,
+} from "./driver-key-store";
 
 export { getOrCreateDriverKey, loadDriverKey };
 
@@ -98,8 +106,11 @@ export async function importDriverKeyFile(
       }
       const writes = readProfileEntries(entries);
       if (!writes) return notAKey;
-      if (!applyProfileEntries(localStorage, writes)) return { ok: false, error: t("game.driverKey.blocked") };
-      if (typeof key === "string" && !saveDriverKey(key)) return { ok: false, error: t("game.driverKey.blocked") };
+      // The key in the same all-or-nothing write: a key the storage refuses puts the settings and progress back too
+      if (!applyProfileEntries(localStorage, typeof key === "string" ? { ...writes, [STORAGE_KEY]: key } : writes)) {
+        return { ok: false, error: t("game.driverKey.blocked") };
+      }
+      if (typeof key === "string") clearSessionDriverKey();
       return { ok: true, ...identity, restored: true };
     }
     // A key file is small: older builds read no more than this, and neither does this one

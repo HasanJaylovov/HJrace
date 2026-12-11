@@ -3,7 +3,9 @@
  *
  * A pass is the player going from behind a car to ahead of it (race distance, laps included) while the player is
  * inside a yellow zone. Passing the car the flag is out for is no offence, nor is passing a car that has finished,
- * retired, is going the wrong way, is off the track or is crawling (`PassCar.exempt`): the field says which.
+ * retired, is going the wrong way, is off the track, is crawling or slowed with an obvious problem (FIA 2026 F1 Sporting
+ * Regulations B5.12.2.c iv), or a pass in the pit lane and its entry and exit roads (B5.12.2.c i-iii)
+ * (`PassCar.exempt`): the field says which.
  *
  * Each offence is watched for `PASS_MONITOR_S` (a driver who lifts at once and lets the car back by is never
  * called), then the place has to be handed back within `GIVE_BACK_S`: the player back behind that car by
@@ -29,7 +31,8 @@ export interface PassCar {
   code: string;
   /** Race distance (m, laps included) */
   distM: number;
-  /** Passing it is no offence (the incident itself, finished, retired, wrong way, off, crawling) */
+  /** Passing it is no offence (the incident itself, finished, retired, wrong way, off, crawling, slowed with an obvious
+   * problem, either car in the pit lane) */
   exempt: boolean;
   /** Out of the race or finished: a place can no longer be handed back to it */
   gone: boolean;
@@ -62,11 +65,21 @@ export class YellowPassJudge {
   private readonly ahead = new Set<string>();
   private readonly orders: Order[] = [];
   private seeded = false;
+  /** The cars by code and the calls made: kept and refilled, never built again (this runs every tick) */
+  private readonly byCodeBuf = new Map<string, PassCar>();
+  private readonly eventsBuf: YellowPassEvent[] = [];
 
   reset(): void {
     this.ahead.clear();
     this.orders.length = 0;
     this.seeded = false;
+    this.byCodeBuf.clear();
+    this.eventsBuf.length = 0;
+  }
+
+  /** Whether a place is still owed back (nothing to judge under a green flag until there is) */
+  get hasOrders(): boolean {
+    return this.orders.length > 0;
   }
 
   /**
@@ -89,6 +102,12 @@ export class YellowPassJudge {
     this.seeded = false;
   }
 
+  /** Whether a place is owed back to the car `code` */
+  owes(code: string): boolean {
+    for (let i = 0; i < this.orders.length; i++) if (this.orders[i].code === code) return true;
+    return false;
+  }
+
   /** The place owed first, if any */
   get owed(): YellowGiveBack | null {
     const o = this.orders[0];
@@ -102,17 +121,34 @@ export class YellowPassJudge {
    * are only followed meanwhile. Returns the calls made this frame
    */
   update(dtS: number, meDistM: number, cars: readonly PassCar[], level: YellowLevel, active: boolean): YellowPassEvent[] {
-    const events: YellowPassEvent[] = [];
-    const byCode = new Map(cars.map((c) => [c.code, c]));
-    if (active && this.seeded) {
+    // (the calls are read straight back by the caller and never kept: the next tick writes over them)
+    const events = this.eventsBuf;
+    events.length = 0;
+    // A green flag with no place owed back: nothing to judge, only who is ahead to remember for later
+    if (level === 0 && this.orders.length === 0) {
+      this.ahead.clear();
+      for (const c of cars) if (c.distM > meDistM) this.ahead.add(c.code);
+      this.seeded = true;
+      return events;
+    }
+    if (active && this.seeded && level > 0) {
       for (const c of cars) {
-        const wasAhead = this.ahead.has(c.code);
-        if (wasAhead && c.distM < meDistM && level > 0 && !c.exempt && !this.orders.some((o) => o.code === c.code)) {
-          this.orders.push({ code: c.code, double: level === 2, ageS: 0, behindS: 0 });
-          events.push({ kind: "order", code: c.code, double: level === 2 });
+        if (!this.ahead.has(c.code) || c.distM >= meDistM || c.exempt) continue;
+        let ordered = false;
+        for (let i = 0; i < this.orders.length; i++) {
+          if (this.orders[i].code === c.code) {
+            ordered = true;
+            break;
+          }
         }
+        if (ordered) continue;
+        this.orders.push({ code: c.code, double: level === 2, ageS: 0, behindS: 0 });
+        events.push({ kind: "order", code: c.code, double: level === 2 });
       }
     }
+    const byCode = this.byCodeBuf;
+    byCode.clear();
+    if (this.orders.length > 0) for (const c of cars) byCode.set(c.code, c);
     for (let i = this.orders.length - 1; i >= 0; i--) {
       const o = this.orders[i];
       const c = byCode.get(o.code);
