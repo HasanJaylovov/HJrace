@@ -130,7 +130,7 @@ export default function QuickRacePage() {
   const [lap, setLap] = useState(0);
   const [lapTime, setLapTime] = useState(0);
   const [bestLap, setBestLap] = useState<number | null>(null);
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState(true);
   const [quality, setQuality] = useState<Quality>("medium");
   const [started, setStarted] = useState(false);
   const [gear, setGear] = useState("N");
@@ -347,7 +347,7 @@ export default function QuickRacePage() {
               <div className="rounded-xl bg-white/5 p-3">A / D — Burilish</div>
               <div className="rounded-xl bg-white/5 p-3">ESC — Pauza</div>
             </div>
-            <button onClick={() => setStarted(true)} className="mt-6 w-full rounded-xl bg-[#caff00] px-5 py-4 text-sm font-black tracking-[0.18em] text-black transition hover:bg-white">START ENGINE　→</button>
+            <button onClick={() => { setStarted(true); setPaused(false); }} className="mt-6 w-full rounded-xl bg-[#caff00] px-5 py-4 text-sm font-black tracking-[0.18em] text-black transition hover:bg-white">START ENGINE　→</button>
             <p className="mt-3 text-center text-[10px] text-white/35">HJrace prototype · real branded vehicles are added only after asset rights are verified</p>
           </div>
         </div>
