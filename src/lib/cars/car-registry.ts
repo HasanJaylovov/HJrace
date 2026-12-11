@@ -43,6 +43,9 @@ import { overtakingRulesForSeason, type OvertakingRules } from "@/lib/sim/overta
 import { carListed, HOSTED_CONTENT } from "@/lib/hosted-content";
 import type { ModOrigin } from "@/lib/track-registry";
 import type { CarSimProfile } from "@/lib/sim/f12026-car/F12026CarSim";
+import { CAR_META_BY_ID, type BuiltInCarId } from "./car-names";
+
+export type { BuiltInCarId };
 
 /**
  * The cars in the picker, grouped by class and then by year, newest first. A car is a body and a sound on one of the
@@ -55,38 +58,6 @@ export type CarId = BuiltInCarId | ModCarId;
 
 /** A car from a mod package (src/lib/mods): `mod:<package>/<id>` */
 export type ModCarId = `mod:${string}`;
-
-export type BuiltInCarId =
-  | "lc26"
-  | "lc25"
-  | "amg-gt3"
-  | "bmw-m4-gt3"
-  | "bmw-m6-gt3"
-  | "mx5-gt4"
-  | "aston-vantage-gte"
-  | "porsche-911-rsr"
-  | "ferrari-488-gte"
-  | "nissan-gtr-gt1"
-  | "lc-gt3"
-  | "mtr-496r"
-  | "zonda-c12r"
-  | "ligier-jsp4"
-  | "audi-r8-hit"
-  | "oreca-07"
-  | "vanwall-680"
-  | "lc-lmdh"
-  | "liana"
-  | "nissan-r33-jgtc"
-  | "nissan-r32-jtcc"
-  | "bmw-m1-procar"
-  | "vw-scirocco-gtx"
-  | "chaparral-2d"
-  | "chaparral-2d-67"
-  | "porsche-934-rsr"
-  | "copa-montana"
-  | "f1-2007"
-  | "cat04"
-  | "ka100";
 
 /**
  * The kinds of car, one menu category each; a car's year groups it within its class. Class ids live only in code
@@ -650,9 +621,8 @@ const SAGATRON_GT_TYRES = { author: "sagatron918", url: "https://www.paypal.me/S
 /** Every car the game knows, whether or not this copy has its files (`hosted-content.ts`) */
 const BUILT_IN_CARS: readonly CarDefinition[] = [
   {
-    id: "lc26",
+    ...CAR_META_BY_ID["lc26"],
     classId: "f1",
-    title: "LC26 Prototype",
     sub: "2026 model · active aero",
     badge: "PROTO 26",
     quality: "own",
@@ -669,14 +639,12 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
           },
         }
       : {}),
-    physics: "lc26",
     year: 2026,
     sound: F1_2026_SOUND,
   },
   {
-    id: "lc25",
+    ...CAR_META_BY_ID["lc25"],
     classId: "f1",
-    title: "LC25 Prototype",
     sub: "2025 model · MGU-H · rear DRS",
     badge: "PROTO 25",
     quality: "own",
@@ -693,21 +661,18 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
           },
         }
       : {}),
-    physics: "lc25",
     year: 2025,
     sound: LC25_SOUND,
   },
   {
     // The 2007 grid under one entry: each driver's livery brings their team's car (`CarSkin.modelUrl`), all eleven on
     // the one physics the mod gives every team
-    id: "f1-2007",
+    ...CAR_META_BY_ID["f1-2007"],
     classId: "f1",
-    title: "F1 2007",
     sub: "2007 season · 2.4 L V8 · all eleven teams",
     badge: "F1 07",
     quality: "own",
     credit: CIMMERIAN_ITER_F1_2007,
-    physics: "f1-2007",
     year: 2007,
     // The champions' Ferrari F2007; the other teams' cars come with their drivers' liveries
     modelUrl: f12007BodyUrl("ferrari"),
@@ -715,9 +680,8 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     sound: F12007_SOUND,
   },
   {
-    id: "cat04",
+    ...CAR_META_BY_ID["cat04"],
     classId: "fs",
-    title: "ETSEIB Motorsport CAT04",
     // The data names no engine [spec ui_car.json, engine.ini]: its power and its motorcycle's gearbox
     sub: "2011 · 82 bhp · motorcycle gearbox",
     badge: "CAT04",
@@ -733,7 +697,6 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       licenseUrl: "https://www.overtake.gg/members/iballobar13.1550202/",
       note: "Its motorcycle gearbox, neutral between first and second, is iballobar13's Motorcycle Sequential Gearbox.",
     },
-    physics: "cat04",
     // Its last season [spec ui_car.json: restored in 2026, 15 years after its last competition]
     year: 2011,
     modelUrl: "/cars/cat04/model/cat04.glb",
@@ -741,9 +704,8 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     sound: CAT04_SOUND,
   },
   {
-    id: "amg-gt3",
+    ...CAR_META_BY_ID["amg-gt3"],
     classId: "gt3",
-    title: "Mercedes-AMG GT3 Evo",
     sub: "GT3 Evo · 6.2L V8 · Multi-stage ABS / TC",
     badge: "GT3 EVO",
     quality: "own",
@@ -755,7 +717,6 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       note: "In the Red Bull Racing livery of toddeppe's and VTX's versions of it.",
     },
     tyreCredit: SAGATRON_GT_TYRES,
-    physics: "amg-gt3",
     // The model's title gives no year: the Evo's homologation year
     year: 2020,
     modelUrl: "/cars/amg-gt3-evo/model/amg-gt3-evo.glb",
@@ -765,9 +726,8 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
 
 
   {
-    id: "bmw-m4-gt3",
+    ...CAR_META_BY_ID["bmw-m4-gt3"],
     classId: "gt3",
-    title: "BMW M4 GT3 Evo",
     sub: "G82 GT3 Evo · AMG GT3 physics · ABS / TC",
     badge: "M4 GT3",
     quality: "shared",
@@ -778,7 +738,6 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       ...CC_BY_NC_SA,
     },
     tyreCredit: SAGATRON_GT_TYRES,
-    physics: "amg-gt3",
     year: 2025,
     modelUrl: "/cars/bmw-m4-gt3/model/bmw-m4-gt3.glb",
     skins: BMW_M4_GT3_SKINS,
@@ -787,9 +746,8 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     sound: BMW_M4_GT3_SOUND,
   },
   {
-    id: "bmw-m6-gt3",
+    ...CAR_META_BY_ID["bmw-m6-gt3"],
     classId: "gt3",
-    title: "BMW M6 GT3",
     sub: "2016 · 4.4 L twin-turbo V8 · ABS / TC",
     badge: "M6 GT3",
     quality: "own",
@@ -803,16 +761,14 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       license: "Used with the author's permission",
       licenseUrl: "https://boosty.to/9nepe/donate",
     },
-    physics: "bmw-m6-gt3",
     year: 2016,
     modelUrl: "/cars/bmw-m6-gt3/model/bmw-m6-gt3.glb",
     skins: BMW_M6_GT3_SKINS,
     sound: BMW_M6_GT3_SOUND,
   },
   {
-    id: "mx5-gt4",
+    ...CAR_META_BY_ID["mx5-gt4"],
     classId: "gt3",
-    title: "Mazda MX-5 NE GT4",
     sub: "2027 · 2.0 L turbo four · GT4",
     badge: "MX-5 GT4",
     quality: "own",
@@ -825,7 +781,6 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       license: "Used with the author's permission",
       licenseUrl: "https://www.overtake.gg/downloads/mazda-mx-5-ne-gt4-rallygt.87402/",
     },
-    physics: "mx5-gt4",
     // The mod's year [spec ui_car.json]
     year: 2027,
     modelUrl: "/cars/mx5-gt4/model/mx5-gt4.glb",
@@ -833,9 +788,8 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     sound: MX5_GT4_SOUND,
   },
   {
-    id: "aston-vantage-gte",
+    ...CAR_META_BY_ID["aston-vantage-gte"],
     classId: "gt3",
-    title: "Aston Martin V8 Vantage GTE",
     // A naturally aspirated V8 in the front driving the rears [spec ui_car.json, engine.ini (no turbo), drivetrain.ini]
     sub: "2017 · V8 · rear-wheel drive",
     badge: "GTE",
@@ -850,7 +804,6 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       license: "Used with the author's permission",
       licenseUrl: "https://github.com/librecorsa/librecorsa/issues/436",
     },
-    physics: "aston-vantage-gte",
     // The mod's year [spec ui_car.json]
     year: 2017,
     modelUrl: "/cars/aston-vantage-gte/model/aston-vantage-gte.glb",
@@ -858,9 +811,8 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     sound: ASTON_VANTAGE_GTE_SOUND,
   },
   {
-    id: "porsche-911-rsr",
+    ...CAR_META_BY_ID["porsche-911-rsr"],
     classId: "gt3",
-    title: "Porsche 911 RSR",
     sub: "2018 · 4.0 L flat-six · rear-wheel drive",
     badge: "RSR",
     quality: "own",
@@ -874,16 +826,14 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       license: "Used with the author's permission",
       licenseUrl: "https://github.com/librecorsa/librecorsa/issues/436",
     },
-    physics: "porsche-911-rsr",
     year: 2018,
     modelUrl: "/cars/porsche-911-rsr/model/porsche-911-rsr.glb",
     skins: PORSCHE_911_RSR_SKINS,
     sound: PORSCHE_911_RSR_SOUND,
   },
   {
-    id: "ferrari-488-gte",
+    ...CAR_META_BY_ID["ferrari-488-gte"],
     classId: "gt3",
-    title: "Ferrari 488 GTE Evo",
     // [spec ui_car.json]: the 2018 car on its twin-turbo 3.9 L V8
     sub: "2018 · 3.9 L twin-turbo V8 · rear-wheel drive",
     badge: "GTE",
@@ -899,7 +849,6 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       license: "Used with the author's permission",
       licenseUrl: "https://github.com/librecorsa/librecorsa/issues/436",
     },
-    physics: "ferrari-488-gte",
     // The mod's year [spec ui_car.json]
     year: 2018,
     modelUrl: "/cars/ferrari-488-gte/model/ferrari-488-gte.glb",
@@ -907,9 +856,8 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     sound: FERRARI_488_GTE_SOUND,
   },
   {
-    id: "nissan-gtr-gt1",
+    ...CAR_META_BY_ID["nissan-gtr-gt1"],
     classId: "gt3",
-    title: "Nissan GT-R NISMO GT1",
     // A 5,552 cc naturally aspirated V8 [spec ui_car.json, engine.ini]
     sub: "2010 · 5.6 L V8 · rear-wheel drive",
     badge: "GT1",
@@ -923,7 +871,6 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       license: "Used with the author's permission",
       licenseUrl: "https://github.com/librecorsa/librecorsa/issues/436",
     },
-    physics: "nissan-gtr-gt1",
     // The mod's year [spec ui_car.json]
     year: 2010,
     modelUrl: "/cars/nissan-gtr-gt1/model/nissan-gtr-gt1.glb",
@@ -931,9 +878,9 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     sound: NISSAN_GTR_GT1_SOUND,
   },
   {
-    id: "lc-gt3",
+    // Until its body, sound and liveries are in: preview flag lives in CAR_META_BY_ID (reached only by ?car=lc-gt3)
+    ...CAR_META_BY_ID["lc-gt3"],
     classId: "gt3",
-    title: "LC-GT3",
     sub: "GT3 · 5.4 L V8 · front-engine, rear-wheel drive",
     badge: "LC-GT3",
     quality: "own",
@@ -945,18 +892,14 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       license: "AGPL-3.0",
       licenseUrl: "https://github.com/librecorsa/librecorsa/blob/main/LICENSE",
     },
-    physics: "lc-gt3",
     year: 2026,
     modelUrl: "/cars/lc-gt3/model/lc-gt3.glb",
     skins: LC_GT3_SKINS,
     sound: LC_GT3_SOUND,
-    // Until its body, sound and liveries are in: reached only by ?car=lc-gt3
-    preview: true,
   },
   {
-    id: "mtr-496r",
+    ...CAR_META_BY_ID["mtr-496r"],
     classId: "proto",
-    title: "MTRacing 496R",
     sub: "2025 · 4.0 L V8 · rear-wheel drive",
     badge: "496R",
     quality: "own",
@@ -969,16 +912,14 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       licenseUrl: "https://www.overtake.gg/members/munyuturbo.1202939/",
     },
     tyreCredit: SAGATRON_GT_TYRES,
-    physics: "mtr-496r",
     year: 2025,
     modelUrl: "/cars/mtr-496r/model/mtr-496r.glb",
     skins: MTR_496R_SKINS,
     sound: MTR_496R_SOUND,
   },
   {
-    id: "zonda-c12r",
+    ...CAR_META_BY_ID["zonda-c12r"],
     classId: "proto",
-    title: "Pagani Zonda C12R",
     // The data names no displacement [spec ui_car.json, engine.ini], so the card doesn't either
     sub: "2000 · V12 · rear-wheel drive",
     badge: "C12R",
@@ -992,16 +933,14 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       license: "Used with the author's permission",
       licenseUrl: "https://www.overtake.gg/downloads/pagani-zonda-c12r-hyper-car-silhouette-championship.87301/",
     },
-    physics: "zonda-c12r",
     year: 2000,
     modelUrl: "/cars/zonda-c12r/model/zonda-c12r.glb",
     skins: ZONDA_C12R_SKINS,
     sound: ZONDA_C12R_SOUND,
   },
   {
-    id: "ligier-jsp4",
+    ...CAR_META_BY_ID["ligier-jsp4"],
     classId: "proto",
-    title: "Ligier JS P4",
     // The data names no engine, only its 385 hp [spec ui_car.json]
     sub: "2022 · 385 hp · rear-wheel drive",
     badge: "JS P4",
@@ -1015,16 +954,14 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       license: "Used with the author's permission",
       licenseUrl: "https://www.overtake.gg/downloads/ligier-jsp4.75467/",
     },
-    physics: "ligier-jsp4",
     year: 2022,
     modelUrl: "/cars/ligier-jsp4/model/ligier-jsp4.glb",
     skins: LIGIER_JSP4_SKINS,
     sound: LIGIER_JSP4_SOUND,
   },
   {
-    id: "audi-r8-hit",
+    ...CAR_META_BY_ID["audi-r8-hit"],
     classId: "hypercar",
-    title: "Audi R8 Hypercar",
     // A 2.1 L single-turbo five with a hybrid motor on its gearbox [spec ui_car.json, engine.ini, ers.ini]
     sub: "2025 · 2.1 L turbo five · hybrid · rear-wheel drive",
     badge: "R8 HIT",
@@ -1038,16 +975,14 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       license: "Used with the author's permission",
       licenseUrl: "https://www.overtake.gg/downloads/audi-r8-hypercar.72950/",
     },
-    physics: "audi-r8-hit",
     year: 2025,
     modelUrl: "/cars/audi-r8-hit/model/audi-r8-hit.glb",
     skins: AUDI_R8_HIT_SKINS,
     sound: AUDI_R8_HIT_SOUND,
   },
   {
-    id: "oreca-07",
+    ...CAR_META_BY_ID["oreca-07"],
     classId: "proto",
-    title: "Oreca 07",
     // Its 2022 spec: a naturally aspirated Gibson GK-428 V8 [spec ui_car.json, drivetrain.ini TRACTION_TYPE RWD]
     sub: "2022 · Gibson V8 · rear-wheel drive",
     badge: "LMP2",
@@ -1061,16 +996,14 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       license: "Used with the author's permission",
       licenseUrl: "https://github.com/librecorsa/librecorsa/issues/436",
     },
-    physics: "oreca-07",
     year: 2022,
     modelUrl: "/cars/oreca-07/model/oreca-07.glb",
     skins: ORECA_07_SKINS,
     sound: ORECA_07_SOUND,
   },
   {
-    id: "vanwall-680",
+    ...CAR_META_BY_ID["vanwall-680"],
     classId: "hypercar",
-    title: "Vanwall Vandervell 680",
     // The data names no engine, only its 680 hp [spec ui_car.json]
     sub: "2023 · 680 hp · rear-wheel drive",
     badge: "680",
@@ -1084,16 +1017,14 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       license: "Used with the author's permission",
       licenseUrl: "https://github.com/librecorsa/librecorsa/issues/436",
     },
-    physics: "vanwall-680",
     year: 2023,
     modelUrl: "/cars/vanwall-680/model/vanwall-680.glb",
     skins: VANWALL_680_SKINS,
     sound: VANWALL_680_SOUND,
   },
   {
-    id: "lc-lmdh",
+    ...CAR_META_BY_ID["lc-lmdh"],
     classId: "hypercar",
-    title: "LC-LMDH",
     sub: "LMDh prototype · twin-turbo V8 hybrid · rear-wheel drive",
     badge: "LC-LMDH",
     quality: "own",
@@ -1109,16 +1040,14 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
     ...(HOSTED_CONTENT
       ? { soundCredit: { author: "bimbalanch", url: "https://ko-fi.com/bimbalanch", engineSound: "Engine Lab" } }
       : {}),
-    physics: "lc-lmdh",
     year: 2026,
     modelUrl: "/cars/lc-lmdh/model/lc-lmdh.glb",
     skins: LC_LMDH_SKINS,
     sound: LC_LMDH_SOUND,
   },
   {
-    id: "liana",
+    ...CAR_META_BY_ID["liana"],
     classId: "road",
-    title: "Suzuki Liana 1.6",
     sub: "2002 · 1.6 L four · front-wheel drive",
     badge: "LIANA",
     quality: "own",
@@ -1134,121 +1063,105 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       license: "Used with the author's permission",
       licenseUrl: "https://www.overtake.gg/downloads/physics-reworked-for-top-gear-liana-1-6-glx.28636/",
     },
-    physics: "liana",
     year: 2002,
     modelUrl: "/cars/liana/model/liana.glb",
     skins: LIANA_SKINS,
     sound: SUZUKI_LIANA_SOUND,
   },
   {
-    id: "nissan-r33-jgtc",
+    ...CAR_META_BY_ID["nissan-r33-jgtc"],
     classId: "classic",
-    title: "Nissan Skyline GT-R R33 JGTC",
     sub: "1998 GT500 · twin-turbo six · rear-wheel drive",
     badge: "R33 GT500",
     quality: "own",
     credit: gregSt("Nissan Skyline BCNR33 JGTC 1998", "https://www.gtplanet.net/forum/downloads/nissan-skyline-bcnr33-jgtc-1998.7199/"),
     tyreCredit: SAGATRON_GT_TYRES,
-    physics: "nissan-r33-jgtc",
     year: 1998,
     modelUrl: "/cars/nissan-r33-jgtc/model/nissan-r33-jgtc.glb",
     skins: NISSAN_R33_SKINS,
     sound: NISSAN_R33_SOUND,
   },
   {
-    id: "nissan-r32-jtcc",
+    ...CAR_META_BY_ID["nissan-r32-jtcc"],
     classId: "classic",
-    title: "Nissan Skyline GT-R R32 JTCC",
     sub: "1993 Group A · twin-turbo six · four-wheel drive",
     badge: "R32 GR.A",
     quality: "own",
     credit: gregSt("Nissan R32 JTCC (Base 5)", "https://www.gtplanet.net/forum/downloads/nissan-r32-jtcc-base-5.6522/"),
     tyreCredit: SAGATRON_GT_TYRES,
-    physics: "nissan-r32-jtcc",
     year: 1993,
     modelUrl: "/cars/nissan-r32-jtcc/model/nissan-r32-jtcc.glb",
     skins: NISSAN_R32_SKINS,
     sound: NISSAN_R32_SOUND,
   },
   {
-    id: "bmw-m1-procar",
+    ...CAR_META_BY_ID["bmw-m1-procar"],
     classId: "classic",
-    title: "BMW M1 Procar",
     sub: "1979 Procar · 3.5 L straight six · rear-wheel drive",
     badge: "M1 PROCAR",
     quality: "own",
     credit: pfalzdriver("BMW M1 Procar 1979", "https://www.gtplanet.net/forum/downloads/bmw-m1-procar-1979.7616/"),
     tyreCredit: SAGATRON_GT_TYRES,
-    physics: "bmw-m1-procar",
     year: 1979,
     modelUrl: "/cars/bmw-m1-procar/model/bmw-m1-procar.glb",
     skins: BMW_M1_PROCAR_SKINS,
     sound: BMW_M1_PROCAR_SOUND,
   },
   {
-    id: "vw-scirocco-gtx",
+    ...CAR_META_BY_ID["vw-scirocco-gtx"],
     classId: "road",
-    title: "Volkswagen Scirocco GTX 16V",
     sub: "1985 · 1.8 L 16-valve four · front-wheel drive",
     badge: "SCIROCCO",
     quality: "own",
     credit: pfalzdriver("Volkswagen Scirocco GTX 16V", "https://www.gtplanet.net/forum/downloads/volkswagen-scirocco-gtx-16v.6763/"),
-    physics: "vw-scirocco-gtx",
     year: 1985,
     modelUrl: "/cars/vw-scirocco-gtx/model/vw-scirocco-gtx.glb",
     skins: VW_SCIROCCO_SKINS,
     sound: VW_SCIROCCO_SOUND,
   },
   {
-    id: "chaparral-2d",
+    ...CAR_META_BY_ID["chaparral-2d"],
     classId: "classic",
-    title: "Chaparral 2D",
     sub: "1966 · 5.4 L V8 · two speeds on a torque converter",
     badge: "2D 1966",
     quality: "own",
     credit: npanic("1966-1967 Chaparral 2D"),
     tyreCredit: SAGATRON_GT_TYRES,
-    physics: "chaparral-2d",
     year: 1966,
     modelUrl: "/cars/chaparral-2d/model/chaparral-2d.glb",
     skins: CHAPARRAL_2D_SKINS,
     sound: CHAPARRAL_2D_SOUND,
   },
   {
-    id: "chaparral-2d-67",
+    ...CAR_META_BY_ID["chaparral-2d-67"],
     classId: "classic",
-    title: "Chaparral 2D 427",
     sub: "1967 · 7.0 L V8 · three speeds on a torque converter",
     badge: "2D 1967",
     quality: "own",
     credit: npanic("1966-1967 Chaparral 2D"),
     tyreCredit: SAGATRON_GT_TYRES,
-    physics: "chaparral-2d-67",
     year: 1967,
     modelUrl: "/cars/chaparral-2d-67/model/chaparral-2d-67.glb",
     skins: CHAPARRAL_2D_67_SKINS,
     sound: CHAPARRAL_2D_67_SOUND,
   },
   {
-    id: "porsche-934-rsr",
+    ...CAR_META_BY_ID["porsche-934-rsr"],
     classId: "classic",
-    title: "Porsche 934 Turbo RSR",
     sub: "1976 Group 4 · 3.0 L turbo flat six · rear-wheel drive",
     badge: "934 RSR",
     quality: "own",
     // The car's GTPlanet page is gone; the mod links its author's channel
     credit: pfalzdriver("Porsche 934 Turbo RSR", "https://www.youtube.com/@Pfalzdriver"),
     tyreCredit: SAGATRON_GT_TYRES,
-    physics: "porsche-934-rsr",
     year: 1976,
     modelUrl: "/cars/porsche-934-rsr/model/porsche-934-rsr.glb",
     skins: PORSCHE_934_RSR_SKINS,
     sound: PORSCHE_934_RSR_SOUND,
   },
   {
-    id: "copa-montana",
+    ...CAR_META_BY_ID["copa-montana"],
     classId: "stock",
-    title: "Chevrolet Copa Montana",
     // The data names no displacement [spec ui_car.json, engine.ini], so the card doesn't either
     sub: "2010 · V8 · rear-wheel drive",
     badge: "Montana",
@@ -1262,7 +1175,6 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       license: "Used with the author's permission",
       licenseUrl: "https://www.overtake.gg/downloads/chevrolet-copa-montana.79018/",
     },
-    physics: "copa-montana",
     year: 2010,
     modelUrl: "/cars/copa-montana/model/copa-montana.glb",
     skins: COPA_MONTANA_SKINS,
@@ -1270,11 +1182,10 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
   },
   // A preview, reached only by its link (`?car=ka100`): no class of its own yet, no online board (lap-types.ts
   // OFF_BOARD_VEHICLES), no liveries (its body's licence allows no changes to it), and the Liana's engine sound as a
-  // stand-in
+  // stand-in. Preview flag lives in CAR_META_BY_ID.
   {
-    id: "ka100",
+    ...CAR_META_BY_ID["ka100"],
     classId: "road",
-    title: "KA100 Kart",
     sub: "Senior sprint kart · 100 cc two-stroke · centrifugal clutch",
     badge: "KA100",
     quality: "own",
@@ -1294,11 +1205,9 @@ const BUILT_IN_CARS: readonly CarDefinition[] = [
       license: "CC BY-NC-ND 4.0",
       licenseUrl: "https://creativecommons.org/licenses/by-nc-nd/4.0/",
     },
-    physics: "ka100",
     year: 2026,
     modelUrl: "/cars/ka100/model/ka100.glb",
     sound: KA100_KART_SOUND,
-    preview: true,
   },
 ];
 

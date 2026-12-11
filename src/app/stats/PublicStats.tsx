@@ -15,7 +15,6 @@ import {
   dayLabel,
   everyDay,
   hours,
-  idWords,
   modeName,
   NOTE,
   NumberTable,
@@ -32,6 +31,8 @@ import {
 import { Card as KitCard, Skeleton } from "@/components/ui";
 import { fetchPublicStats, type PublicCount, type PublicShareGroup, type PublicStatsData, type PublicUsageGroup } from "@/lib/net/board-client";
 import { onlineUrl } from "@/lib/net/online-config";
+import { carDisplayName } from "@/lib/cars/car-names";
+import { circuitDisplayName } from "@/lib/track-names";
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -53,32 +54,12 @@ const countryName = (code: string) => {
 };
 
 type Namer = (id: string) => string;
-const asIs: Namer = (id) => id;
 
-/** Readable circuit and car names loaded dynamically so the static page shell stays light */
-function useNames(): { circuit: Namer; car: Namer } {
-  const [names, setNames] = useState<{ circuit: Namer; car: Namer }>({ circuit: idWords, car: asIs });
-  useEffect(() => {
-    let live = true;
-    void Promise.all([import("@/lib/track-registry"), import("@/lib/cars/car-registry")])
-      .then(([tracks, cars]) => {
-        if (!live) return;
-        const circuit: Namer = (id) => {
-          const t = tracks.TRACKS.find((x) => x.id === id);
-          if (!t) return idWords(id);
-          const layouts = tracks.venueOf(id)?.layouts.length ?? 1;
-          return layouts > 1 && t.layout ? `${t.name} · ${t.layout}` : t.name;
-        };
-        const car: Namer = (id) => cars.CARS.find((c) => c.physics === id)?.title ?? id;
-        setNames({ circuit, car });
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, []);
-  return names;
-}
+/** Synchronous display-name lookups backed by lightweight metadata modules (no Three.js or physics imports) */
+const NAMES: { circuit: Namer; car: Namer } = {
+  circuit: circuitDisplayName,
+  car: carDisplayName,
+};
 
 /** Tabs on /play in view right now (GET /api/stats, edge-cached 30 s), refreshed every 30 s while this tab is visible */
 function useLiveCount(): number | null | undefined {
@@ -130,7 +111,6 @@ const SECTIONS = [
 export function PublicStats() {
   const [stats, setStats] = useState<PublicStatsData | null | undefined>(undefined);
   const live = useLiveCount();
-  const names = useNames();
 
   useEffect(() => {
     let alive = true;
@@ -187,7 +167,7 @@ export function PublicStats() {
           </p>
         </Card>
       ) : (
-        <StatsBody stats={stats} live={live} names={names} />
+        <StatsBody stats={stats} live={live} names={NAMES} />
       )}
     </SitePage>
   );

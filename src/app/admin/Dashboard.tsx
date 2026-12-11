@@ -11,6 +11,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Button, Segmented } from "@/components/ui";
 import { Icon } from "@/components/ui/icons";
 import { onlineUrl } from "@/lib/net/online-config";
+import { carDisplayName } from "@/lib/cars/car-names";
+import { circuitDisplayName } from "@/lib/track-names";
 import type { AdminStats as StatsBody, Count, UsageGroup } from "../../../cloudflare/api/admin";
 import type { CloudflareStats } from "../../../cloudflare/api/analytics";
 import { readAdmin } from "./admin-fetch";
@@ -32,7 +34,6 @@ import {
   everyDay,
   GRID,
   hours,
-  idWords,
   ModeSplitList,
   modeName,
   NOTE,
@@ -72,34 +73,12 @@ const countryName = (code: string) => {
 };
 
 type Namer = (id: string) => string;
-const asIs: Namer = (id) => id;
 
-/** Circuit and car names, loaded with the dashboard (the car list brings the sims with it) */
-function useNames(): { circuit: Namer; car: Namer } {
-  const [names, setNames] = useState<{ circuit: Namer; car: Namer }>({ circuit: idWords, car: asIs });
-  useEffect(() => {
-    let live = true;
-    void Promise.all([import("@/lib/track-registry"), import("@/lib/cars/car-registry")])
-      .then(([tracks, cars]) => {
-        if (!live) return;
-        const circuit: Namer = (id) => {
-          const t = tracks.TRACKS.find((x) => x.id === id);
-          // A circuit the game no longer has keeps its id, in words
-          if (!t) return idWords(id);
-          const layouts = tracks.venueOf(id)?.layouts.length ?? 1;
-          return layouts > 1 && t.layout ? `${t.name} · ${t.layout}` : t.name;
-        };
-        // The first car on that vehicle model, as the boards name it (not carForVehicle: it falls back to another car)
-        const car: Namer = (id) => cars.CARS.find((c) => c.physics === id)?.title ?? id;
-        setNames({ circuit, car });
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, []);
-  return names;
-}
+/** Synchronous circuit and car display-name lookups backed by lightweight metadata modules (no Three.js or physics imports) */
+const NAMES: { circuit: Namer; car: Namer } = {
+  circuit: circuitDisplayName,
+  car: carDisplayName,
+};
 
 /** Tabs with the game in view right now (the public GET /api/stats, kept 30 s at the edge), read again every 30 s while this tab is in view; null when off */
 function useLiveCount(): number | null | undefined {
@@ -167,7 +146,6 @@ export function Dashboard({ adminKey, initial, initialDays, onForget }: { adminK
   const [message, setMessage] = useState<string | null>(null);
   const [cloudflare, setCloudflare] = useState<CloudflareState>({ state: "loading" });
   const live = useLiveCount();
-  const names = useNames();
   const pageBuild = usePageBuild();
 
   // The links to the parts land below the sticky bar, whatever its height (it wraps on a phone)
@@ -268,7 +246,7 @@ export function Dashboard({ adminKey, initial, initialDays, onForget }: { adminK
         ) : null}
         {/* A range on its way keeps the numbers in hand, dimmed, instead of a blank page */}
         <div className={pending ? "opacity-60 transition-opacity duration-200" : "transition-opacity duration-200"} aria-busy={pending !== null}>
-          <Numbers stats={stats} nowMs={statsAtMs} names={names} cloudflare={cloudflare} live={live} pageBuild={pageBuild} adminKey={adminKey} />
+          <Numbers stats={stats} nowMs={statsAtMs} names={NAMES} cloudflare={cloudflare} live={live} pageBuild={pageBuild} adminKey={adminKey} />
         </div>
       </div>
     </SitePage>
