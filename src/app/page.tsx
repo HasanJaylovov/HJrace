@@ -18,6 +18,12 @@ export default function HomePage() {
     <>
       <NoBrowserTranslate />
       <HomeHub data={data} />
+      <a
+        href="/quick-race"
+        className="fixed right-4 top-4 z-[120] rounded-xl border border-[#caff00]/60 bg-[#080b0d]/90 px-4 py-3 text-xs font-black tracking-[0.12em] text-[#caff00] shadow-2xl backdrop-blur transition hover:bg-[#caff00] hover:text-black sm:right-7 sm:top-7"
+      >
+        HJ RACE · QUICK DRIVE ↗
+      </a>
     </>
   );
 }
