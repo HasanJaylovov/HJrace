@@ -1980,5 +1980,42 @@
     "lapsLeft": "{laps, plural, other {#랩}} 안에 수행",
     "thisLap": "이번 랩에 수행",
     "more": "외 {count}건"
+  },
+  "careerRound": {
+    "pause": {
+      "label": "커리어 라운드",
+      "round": "라운드 {round}/{rounds}",
+      "championship": "챔피언십",
+      "standing": "현재 순위 P{standing}",
+      "inPlaces": "상위 {places}위 승격",
+      "outOfPlaces": "상위 {places}위 밖",
+      "stops": "의무 피트 스톱",
+      "stopsMade": "{made}/{required}회 완료",
+      "cleanLaps": "클린 랩",
+      "cleanLapsValue": "{clean}/{done}",
+      "incidents": "인시던트",
+      "done": "달성",
+      "missed": "실패",
+      "onPace": "순조로움",
+      "open": "진행 중",
+      "progress": "이번 레이스: {race} · 시즌: {season}",
+      "valueNone": "아직 없음",
+      "valuePlace": "P{value}",
+      "valueBest": "최고 P{value}",
+      "valueAvg": "평균 P{value}",
+      "valueLed": "{value, plural, other {#랩 선두}}",
+      "valuePct": "{value}%",
+      "valueCount": "{value}/{target}",
+      "valueClean": "현재까지 클린",
+      "valuePenalised": "페널티 있음",
+      "valueFastest": "보유 중",
+      "valueNotFastest": "미보유"
+    },
+    "calibration": {
+      "label": "적응형 AI",
+      "start": "클린 랩 1회 주행",
+      "almost": "보정 거의 완료",
+      "ready": "보정 완료"
+    }
   }
 }

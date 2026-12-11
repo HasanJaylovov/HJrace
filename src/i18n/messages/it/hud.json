@@ -1980,5 +1980,42 @@
     "lapsLeft": "Da scontare entro {laps, plural, one {# giro} other {# giri}}",
     "thisLap": "Da scontare in questo giro",
     "more": "{count} in più"
+  },
+  "careerRound": {
+    "pause": {
+      "label": "Round carriera",
+      "round": "Round {round} di {rounds}",
+      "championship": "Campionato",
+      "standing": "P{standing} al momento",
+      "inPlaces": "Promossi i primi {places}",
+      "outOfPlaces": "Fuori dai primi {places}",
+      "stops": "Soste obbligatorie",
+      "stopsMade": "{made} di {required} effettuate",
+      "cleanLaps": "Giri puliti",
+      "cleanLapsValue": "{clean} di {done}",
+      "incidents": "Incidenti",
+      "done": "Completato",
+      "missed": "Mancato",
+      "onPace": "In linea",
+      "open": "Aperto",
+      "progress": "Questa gara: {race} · Stagione: {season}",
+      "valueNone": "non ancora",
+      "valuePlace": "P{value}",
+      "valueBest": "migliore P{value}",
+      "valueAvg": "media P{value}",
+      "valueLed": "{value, plural, one {# giro al comando} other {# giri al comando}}",
+      "valuePct": "{value}%",
+      "valueCount": "{value} di {target}",
+      "valueClean": "pulita finora",
+      "valuePenalised": "penalizzato",
+      "valueFastest": "tuo",
+      "valueNotFastest": "non tuo"
+    },
+    "calibration": {
+      "label": "IA adattiva",
+      "start": "Fai un giro pulito",
+      "almost": "Quasi calibrata",
+      "ready": "Calibrata"
+    }
   }
 }

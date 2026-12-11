@@ -1980,5 +1980,42 @@
     "lapsLeft": "須在 {laps, plural, other {# 圈}}內執行",
     "thisLap": "須在本圈執行",
     "more": "另有 {count} 項"
+  },
+  "careerRound": {
+    "pause": {
+      "label": "生涯分站",
+      "round": "第 {round} 站（共 {rounds} 站）",
+      "championship": "錦標賽",
+      "standing": "目前排名 P{standing}",
+      "inPlaces": "前 {places} 名晉級",
+      "outOfPlaces": "前 {places} 名以外",
+      "stops": "強制進站",
+      "stopsMade": "已完成 {made}/{required}",
+      "cleanLaps": "乾淨單圈",
+      "cleanLapsValue": "{clean}/{done}",
+      "incidents": "事故",
+      "done": "已達成",
+      "missed": "未達成",
+      "onPace": "進度達標",
+      "open": "進行中",
+      "progress": "本場：{race} · 賽季：{season}",
+      "valueNone": "尚無",
+      "valuePlace": "P{value}",
+      "valueBest": "最佳 P{value}",
+      "valueAvg": "平均 P{value}",
+      "valueLed": "{value, plural, other {領跑 # 圈}}",
+      "valuePct": "{value}%",
+      "valueCount": "{value}/{target}",
+      "valueClean": "目前乾淨",
+      "valuePenalised": "已受罰",
+      "valueFastest": "由你保持",
+      "valueNotFastest": "非你保持"
+    },
+    "calibration": {
+      "label": "自適應 AI",
+      "start": "跑出一圈乾淨單圈",
+      "almost": "即將校準完成",
+      "ready": "已校準"
+    }
   }
 }

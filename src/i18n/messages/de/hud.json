@@ -1980,5 +1980,42 @@
     "lapsLeft": "Innerhalb von {laps, plural, one {# Runde} other {# Runden}} antreten",
     "thisLap": "In dieser Runde antreten",
     "more": "{count} weitere"
+  },
+  "careerRound": {
+    "pause": {
+      "label": "Karrierelauf",
+      "round": "Lauf {round} von {rounds}",
+      "championship": "Meisterschaft",
+      "standing": "Aktuell P{standing}",
+      "inPlaces": "Top {places} steigen auf",
+      "outOfPlaces": "Außerhalb Top {places}",
+      "stops": "Pflichtstopps",
+      "stopsMade": "{made} von {required} absolviert",
+      "cleanLaps": "Saubere Runden",
+      "cleanLapsValue": "{clean} von {done}",
+      "incidents": "Zwischenfälle",
+      "done": "Erfüllt",
+      "missed": "Verfehlt",
+      "onPace": "Auf Kurs",
+      "open": "Offen",
+      "progress": "Dieses Rennen: {race} · Saison: {season}",
+      "valueNone": "noch nicht",
+      "valuePlace": "P{value}",
+      "valueBest": "beste P{value}",
+      "valueAvg": "Ø P{value}",
+      "valueLed": "{value, plural, one {# Runde geführt} other {# Runden geführt}}",
+      "valuePct": "{value} %",
+      "valueCount": "{value} von {target}",
+      "valueClean": "bisher sauber",
+      "valuePenalised": "bestraft",
+      "valueFastest": "deine",
+      "valueNotFastest": "nicht deine"
+    },
+    "calibration": {
+      "label": "Adaptive KI",
+      "start": "Fahr eine saubere Runde",
+      "almost": "Fast kalibriert",
+      "ready": "Kalibriert"
+    }
   }
 }

@@ -135,6 +135,11 @@ let resumeAt: { panel: TitlePanel | null; focus: string; trackId: string; at: nu
 const peekResume = (trackId: string) =>
   resumeAt && resumeAt.trackId === trackId && Date.now() - resumeAt.at < 10 * 60_000 ? resumeAt : null;
 
+/** The career's keep racing link to an AI race on another circuit: the menu opens the race setup once that circuit loads */
+export function resumeTitleOnRace(trackId: string): void {
+  resumeAt = { panel: "race", focus: "race", trackId, at: Date.now() };
+}
+
 export interface TitleMenuProps extends PauseMenuProps {
   firstRun: boolean;
   onDrive: () => void;
@@ -142,6 +147,11 @@ export interface TitleMenuProps extends PauseMenuProps {
   onRaceAi: () => void;
   onControls: () => void;
   initialPanel?: TitlePanel | null;
+  /**
+   * A panel asked for while the menu is up (the career's keep racing links): the race setup, or the lap board on a
+   * circuit and car. A new `seq` opens it again
+   */
+  openRequest?: { panel: "race" | "leaderboard"; board?: { trackId: string; vehicle: VehicleModelId }; seq: number } | null;
   /** Active circuit id */
   trackId?: string;
   /** Switches circuit (reloads the scene); settles when the load fails or lands */
@@ -935,6 +945,23 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
     if (resume) focusRail(resume.focus);
     // Mount only: where the menu came back to
   }, []);
+
+  // The career's keep racing links. Each request opens its panel once: a request made before this mount (the menu
+  // remounted while it was still set) is not replayed
+  const openRequest = props.openRequest;
+  const seenRequest = useRef(openRequest?.seq ?? 0);
+  useEffect(() => {
+    if (!openRequest || openRequest.seq === seenRequest.current) return;
+    seenRequest.current = openRequest.seq;
+    const board = openRequest.board;
+    if (board) setLeaderboardJump((prev) => ({ trackId: board.trackId, vehicle: board.vehicle, seq: (prev?.seq ?? 0) + 1 }));
+    // Plain state updates (no flushSync inside an effect); the rail's entry takes the focus after the commit
+    returnToRef.current = null;
+    setShowroomOpen(false);
+    setPanel(openRequest.panel);
+    const id = openRequest.panel;
+    requestAnimationFrame(() => keepFocus(id));
+  }, [openRequest?.seq]);
 
   /** Remembers where to come back to, just before something unmounts the menu */
   const resumeHere = (focus: string, panelAfter: TitlePanel | null, forTrack = trackId) => {

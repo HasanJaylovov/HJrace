@@ -1980,5 +1980,42 @@
     "lapsLeft": "Jalani dalam {laps, plural, other {# lap}}",
     "thisLap": "Jalani di lap ini",
     "more": "{count} lagi"
+  },
+  "careerRound": {
+    "pause": {
+      "label": "Ronde karier",
+      "round": "Ronde {round} dari {rounds}",
+      "championship": "Kejuaraan",
+      "standing": "P{standing} saat ini",
+      "inPlaces": "{places} teratas promosi",
+      "outOfPlaces": "Di luar {places} teratas",
+      "stops": "Pit stop wajib",
+      "stopsMade": "{made} dari {required} dilakukan",
+      "cleanLaps": "Lap bersih",
+      "cleanLapsValue": "{clean} dari {done}",
+      "incidents": "Insiden",
+      "done": "Tercapai",
+      "missed": "Gagal",
+      "onPace": "Sesuai target",
+      "open": "Terbuka",
+      "progress": "Balapan ini: {race} · Musim: {season}",
+      "valueNone": "belum ada",
+      "valuePlace": "P{value}",
+      "valueBest": "terbaik P{value}",
+      "valueAvg": "rerata P{value}",
+      "valueLed": "{value, plural, other {memimpin # lap}}",
+      "valuePct": "{value}%",
+      "valueCount": "{value} dari {target}",
+      "valueClean": "bersih sejauh ini",
+      "valuePenalised": "kena penalti",
+      "valueFastest": "milikmu",
+      "valueNotFastest": "bukan milikmu"
+    },
+    "calibration": {
+      "label": "AI adaptif",
+      "start": "Catat satu lap bersih",
+      "almost": "Hampir terkalibrasi",
+      "ready": "Terkalibrasi"
+    }
   }
 }

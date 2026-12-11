@@ -1980,5 +1980,42 @@
     "lapsLeft": "Cúmplela en {laps, plural, one {# vuelta} other {# vueltas}}",
     "thisLap": "Cúmplela en esta vuelta",
     "more": "{count} más"
+  },
+  "careerRound": {
+    "pause": {
+      "label": "Ronda de trayectoria",
+      "round": "Ronda {round} de {rounds}",
+      "championship": "Campeonato",
+      "standing": "P{standing} por ahora",
+      "inPlaces": "Asciende el top {places}",
+      "outOfPlaces": "Fuera del top {places}",
+      "stops": "Paradas obligatorias",
+      "stopsMade": "{made} de {required} hechas",
+      "cleanLaps": "Vueltas limpias",
+      "cleanLapsValue": "{clean} de {done}",
+      "incidents": "Incidentes",
+      "done": "Logrado",
+      "missed": "Fallado",
+      "onPace": "Bien encaminado",
+      "open": "Pendiente",
+      "progress": "Esta carrera: {race} · Temporada: {season}",
+      "valueNone": "aún no",
+      "valuePlace": "P{value}",
+      "valueBest": "mejor P{value}",
+      "valueAvg": "media P{value}",
+      "valueLed": "{value, plural, one {# vuelta liderada} other {# vueltas lideradas}}",
+      "valuePct": "{value}%",
+      "valueCount": "{value} de {target}",
+      "valueClean": "limpia por ahora",
+      "valuePenalised": "sancionado",
+      "valueFastest": "tuya",
+      "valueNotFastest": "no es tuya"
+    },
+    "calibration": {
+      "label": "IA adaptativa",
+      "start": "Da una vuelta limpia",
+      "almost": "Casi calibrada",
+      "ready": "Calibrada"
+    }
   }
 }

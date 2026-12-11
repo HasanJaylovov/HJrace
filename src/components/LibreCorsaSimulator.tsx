@@ -47,6 +47,7 @@ import { boardStateOf, watchOnlineConfig, type BoardState } from "@/lib/net/onli
 import type { ScheduledRaceInfo } from "@/lib/net/race-results";
 import { DEFAULT_RACE_SLOT_S, RACE_COUNTDOWN_MS } from "@/lib/net/race-schedule";
 import { RaceRulesBanner } from "@/components/hud/RaceRulesBadges";
+import { CalibrationChip } from "@/components/hud/CalibrationChip";
 import { weeklyRaceTerms } from "@/lib/sim/session-race-setup";
 import { MultiplayerRace } from "@/lib/sim/race-session";
 import { buildResultsFile } from "@/lib/net/results-export";
@@ -124,7 +125,7 @@ import { LoadingScreen } from "@/components/menu/LoadingScreen";
 import { padPressTracker } from "@/components/menu/useMenuNav";
 import { enterFullscreenOnTouch } from "@/lib/install-app";
 import { Icon } from "@/components/ui/icons";
-import { TitleMenu } from "@/components/menu/TitleMenu";
+import { TitleMenu, resumeTitleOnRace } from "@/components/menu/TitleMenu";
 import type { ShowroomState } from "@/lib/render/showroom-camera";
 import { useUpdateAutoReload } from "@/components/menu/UpdateReady";
 import { carBoardTag } from "@/components/menu/menu-content-ui";
@@ -1058,6 +1059,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     pit: telemetry.pit,
     raceIsAi: raceKind === "ai",
     settingsRef,
+    realism: settings.realism,
     carIdRef,
     changeCar,
     startSession,
@@ -2220,6 +2222,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const [localPeerId, setLocalPeerId] = useState("");
   /** The title menu's panel on its next visit (back to the lobby after a race); used up once the title is left */
   const [titleInitialPanel, setTitleInitialPanel] = useState<"multiplayer" | null>(null);
+  /** The career's keep racing links: the lap board or the race setup, opened on the title menu under the career screen */
+  const [titleOpenRequest, setTitleOpenRequest] = useState<React.ComponentProps<typeof TitleMenu>["openRequest"]>(null);
   const handleBackToLobby = useCallback(() => {
     // The room's lobby, or after a scheduled race the open races: both are on the Multiplayer panel
     setTitleInitialPanel("multiplayer");
@@ -2398,6 +2402,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     prevPhaseRef.current = phase;
     if (prev === "title" && phase !== "title") {
       setTitleInitialPanel(null);
+      setTitleOpenRequest(null);
       setInviteRoom(null);
     }
   }, [phase]);
@@ -3851,7 +3856,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       : null,
     // A round is raced from the lights; a test day is practice, round the circuit as the player likes
     onSelectTurn: career.racing ? noTurnJump : handleSelectTurn,
-    careerRound: career.racing ? { restartNote: career.canRestart ? tx("restartMulligan", { count: career.mulligansLeft }) : null } : undefined,
+    careerRound: career.racing
+      ? { restartNote: career.canRestart ? tx("restartMulligan", { count: career.mulligansLeft }) : null, live: career.livePanel }
+      : undefined,
     careerDrive: career.driving,
     onHostP2PRoom: handleHostP2PRoom,
     onJoinP2PRoom: handleJoinP2PRoom,
@@ -4099,6 +4106,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           hud={settings.hud}
           virtualMirror={virtualMirrorOn}
           gridRulesBanner={gridRules ? <RaceRulesBanner key={gridRules.seq} rules={gridRules.rules} /> : raceQueue.gridSoonBanner}
+          careerChip={career.testChip ? <CalibrationChip state={career.testChip} /> : null}
           ffbMeter={
             ffbMeterOn
               ? {
@@ -4300,6 +4308,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           carRule={inScheduledRace ? (lobby?.settings ?? null) : null}
           // Back where the player was when a race entry or a room moved the game to another circuit (the scene reloads)
           initialPanel={titleInitialPanel ?? (inScheduledRace || inviteRoom || (roomLobby && !isMpHost) ? "multiplayer" : null)}
+          openRequest={titleOpenRequest}
           firstRun={!onboarded}
           onDrive={() => handleTitleStart(false)}
           onRaceAi={() => queueGuard("raceAi", () => handleTitleStart(true))}
@@ -4422,6 +4431,29 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
             onCloseSummary={career.closeSummary}
             unfinished={career.unfinished}
             onResolveUnfinished={career.resolveUnfinished}
+            retryOffer={career.retryOffer}
+            onRetryRound={career.retryRound}
+            driveRefused={career.driveRefused}
+            onClearDriveRefused={career.clearDriveRefused}
+            onKeepRacing={(target) => {
+              career.closeScreen();
+              const seq = (titleOpenRequest?.seq ?? 0) + 1;
+              if (target.kind === "board") {
+                setTitleOpenRequest({ panel: "leaderboard", board: { trackId: target.trackId, vehicle: carPhysics(target.car) }, seq });
+                return;
+              }
+              // Through the race queue's guard, like the career's own races: leaving a queued race is asked first
+              queueGuard("career", () => {
+                if (target.car !== carId) handleChangeCar(target.car);
+                if (target.trackId !== trackId && titleSelectTrack) {
+                  // Loading the circuit reloads the scene: the menu opens the race setup once it is up
+                  resumeTitleOnRace(target.trackId);
+                  void titleSelectTrack(target.trackId);
+                  return;
+                }
+                setTitleOpenRequest({ panel: "race", seq });
+              });
+            }}
           />
         </Suspense>
       ) : null}

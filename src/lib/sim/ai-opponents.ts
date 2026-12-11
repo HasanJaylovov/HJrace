@@ -1338,6 +1338,13 @@ export class AiOpponentField implements AiRace {
   /** True when the field updates `environment` itself (none was given); otherwise its owner does, every car included */
   private readonly ownsEnvironment: boolean;
   private readonly cars: FieldCar[] = [];
+  /** The player's car among `cars` (set once with them; null when spectating) */
+  private playerCar: FieldCar | null = null;
+  /**
+   * The status's copy of race control's calls on the player (`playerCalls`), made again only when they change: the
+   * calls it was made from (the list's length and its last call) and the copy
+   */
+  private playerCallsSeen: { length: number; last: unknown; copy: { lap: number; reason: string }[] | undefined } = { length: 0, last: undefined, copy: undefined };
   /** Every car's physics, AI cars in grid order then the player */
   private readonly allSims: SimulatorCar[] = [];
   private lightsTimerS = 0;
@@ -1501,7 +1508,10 @@ export class AiOpponentField implements AiRace {
       const s = (i * track.totalLengthM) / this.tuning.n;
       this.cornerAt[i] = this.corners.findIndex((c) => inSection(s, c.fromM, c.toM, track.totalLengthM));
     }
-    if (!this.spectate) this.cars.push(this.makeCar('player', PLAYER_CODE, PLAYER_COLOR, player, null, 1));
+    if (!this.spectate) {
+      this.playerCar = this.makeCar('player', PLAYER_CODE, PLAYER_COLOR, player, null, 1);
+      this.cars.push(this.playerCar);
+    }
     for (const car of this.cars) this.allSims.push(car.sim);
     // The AI cars' overtaking aids follow the race rules too (the player's are wired by the simulator)
     for (const car of this.cars) if (car.ai) car.ai.raceControl = this.raceControlFor(car.ai);
@@ -1992,6 +2002,20 @@ export class AiOpponentField implements AiRace {
     this.room.finalLaps = finalLaps;
     // (a count that came in lower than the laps an AI car ran on: it took the flag at that crossing)
     if (finalLaps !== null) for (const car of this.cars) if (car.ai) car.clock.finishAtLap(finalLaps);
+  }
+
+  /**
+   * Race control's calls on the player for the status: copied again only when the list changed since the last copy (its
+   * length or its last call: a reset and as many new calls between two statuses still reads as a change)
+   */
+  private playerCallsCopy(): { lap: number; reason: string }[] | undefined {
+    const calls = this.raceControl.playerCalls;
+    const last = calls[calls.length - 1];
+    const seen = this.playerCallsSeen;
+    if (seen.length !== calls.length || seen.last !== last) {
+      this.playerCallsSeen = { length: calls.length, last, copy: calls.length ? calls.map(({ lap, reason }) => ({ lap, reason })) : undefined };
+    }
+    return this.playerCallsSeen.copy;
   }
 
   /** A timed race's time (s from the lights); null in a race over laps */
@@ -2678,6 +2702,8 @@ export class AiOpponentField implements AiRace {
     if (!this.room) {
       // Check again right after trackDistance so an AI leader crossing S/F drops green on the exact same frame
       if (this.rollingFormation) this.updateRollingFormation(0);
+      const me = this.playerCar;
+      if (me) this.raceControl.playerLap = Math.max(1, Math.min(this.lapCap, Math.floor(me.distM / this.track.totalLengthM) + 1));
       this.raceControl.update(this.raceTimeS, this.incidents, this.playerYellowLevel());
       this.judgeYellowPasses(dt);
       this.judgeBlueFlags(dt);
@@ -2837,13 +2863,6 @@ export class AiOpponentField implements AiRace {
   private readonly passCarsBuf: PassCar[] = [];
   private readonly blueFlagCarPool: BlueFlagCar[] = [];
   private readonly blueFlagCarsBuf: BlueFlagCar[] = [];
-
-  /** The player's car in the field (null when the race is only watched) */
-  private playerCar(): FieldCar | null {
-    const cars = this.cars;
-    for (let i = 0; i < cars.length; i++) if (cars[i].isPlayer) return cars[i];
-    return null;
-  }
 
   private ensureTickBuffers(count: number): void {
     if (count <= this.tickCapacity) return;
@@ -4840,7 +4859,7 @@ export class AiOpponentField implements AiRace {
 
   private judgeYellowPasses(dt: number): void {
     if (this.rollingFormation) return;
-    const me = this.playerCar();
+    const me = this.playerCar;
     if (!me) return;
     const active = this.phase === 'racing' && !me.retired && me.finishTimeS === null && !this.player.aiAutopilot;
     const flagLevel: YellowLevel = this.vsc.active ? 2 : this.playerYellowLevel();
@@ -4906,7 +4925,7 @@ export class AiOpponentField implements AiRace {
       this.blueFlags.reset();
       return;
     }
-    const me = this.playerCar();
+    const me = this.playerCar;
     if (!me) return;
     const L = this.track.totalLengthM;
     const active = this.phase === 'racing' && !this.vsc.active && !me.retired && me.finishTimeS === null && !this.player.aiAutopilot;
@@ -5989,6 +6008,8 @@ export class AiOpponentField implements AiRace {
       resultsFinal: final,
       splits: this.phase === 'racing' ? this.playerSplits.compute(this.splitTimer, this.raceTimeS, orderedProgress) : undefined,
       raceControl: this.raceControlFeed(),
+      // Race control's calls on the player by lap (career scoring reads them); absent while there are none
+      playerCalls: this.playerCallsCopy(),
       yellow: this.playerUnderYellow() || undefined,
       doubleYellow: this.playerYellowLevel() === 2 || undefined,
       blueFlag: (this.blueFlags.active ? this.labelOf(this.blueFlags.active.code) : this.playerBlueFlag()) ?? undefined,

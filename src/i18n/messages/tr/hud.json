@@ -1980,5 +1980,42 @@
     "lapsLeft": "{laps, plural, one {# tur} other {# tur}} içinde çek",
     "thisLap": "Bu tur içinde çek",
     "more": "{count} tane daha"
+  },
+  "careerRound": {
+    "pause": {
+      "label": "Kariyer ayağı",
+      "round": "Ayak {round}/{rounds}",
+      "championship": "Şampiyona",
+      "standing": "Şu an P{standing}",
+      "inPlaces": "İlk {places} yükselir",
+      "outOfPlaces": "İlk {places} dışında",
+      "stops": "Zorunlu pit stop",
+      "stopsMade": "{made}/{required} yapıldı",
+      "cleanLaps": "Temiz turlar",
+      "cleanLapsValue": "{clean}/{done}",
+      "incidents": "Olaylar",
+      "done": "Tamam",
+      "missed": "Kaçırıldı",
+      "onPace": "Yolunda",
+      "open": "Sürüyor",
+      "progress": "Bu yarış: {race} · Sezon: {season}",
+      "valueNone": "henüz yok",
+      "valuePlace": "P{value}",
+      "valueBest": "en iyi P{value}",
+      "valueAvg": "ort. P{value}",
+      "valueLed": "{value, plural, one {# tur lider} other {# tur lider}}",
+      "valuePct": "%{value}",
+      "valueCount": "{value}/{target}",
+      "valueClean": "şimdilik temiz",
+      "valuePenalised": "cezalı",
+      "valueFastest": "sende",
+      "valueNotFastest": "sende değil"
+    },
+    "calibration": {
+      "label": "Uyarlanabilir YZ",
+      "start": "Temiz bir tur at",
+      "almost": "Neredeyse kalibre",
+      "ready": "Kalibre edildi"
+    }
   }
 }
