@@ -1077,30 +1077,43 @@ const AP_LATERAL_SHARE = 1.1;
 const AP_BANK_DEADBAND_RAD = (4 * Math.PI) / 180;
 const apProfiles = new WeakMap<BuiltTrackData, Map<string, Float32Array>>();
 
+/** The path the autopilot drives and the road under it, every `AP_PROFILE_STEP_M` (`autopilotGeometry`) */
+interface AutopilotGeometry {
+  n: number;
+  ds: number;
+  /** Path curvature (1/m) */
+  k: Float64Array;
+  /** Share of the car's weight on its tyres, and the turn gravity carries (m/s²), from the banking into the turn */
+  gN: Float64Array;
+  gT: Float64Array;
+  /** The road's vertical curvature over a crest (1/m; 0 in a dip) */
+  crest: Float64Array;
+}
+const apGeometries = new WeakMap<BuiltTrackData, Map<string, AutopilotGeometry>>();
+
+/** The cache key of a car's autopilot path on a circuit (`autopilotProfile`, `autopilotGeometry`) */
+function autopilotKey(profile: CarSimProfile, edges: AutopilotEdges | null, kerbs: boolean): string {
+  // The line this car drives here (`racingLineFor`): fixed for a circuit, as the cache is
+  const line = racingLineFor(profile.racingLine ?? 'f1', profile.id);
+  return (edges ? `${profile.id}:${line}:colliders` : `${profile.id}:${line}`) + (kerbs ? ':kerbs' : '');
+}
+
 /**
- * The f12026-car's own speed limit along the path its autopilot drives (the racing line kept on the asphalt),
- * every `AP_PROFILE_STEP_M`: corner speed from its own grip and downforce, then a backward braking pass on the
- * friction circle, so no braking is planned that the tyres need for turning. The circuit's profile is the LC26's,
- * which corners and brakes harder than this car. `ownRangeAt`, where given, is the road the own driver takes onto the
- * kerbs (`F12026CarSim.ownRangeAt`) in place of the autopilot's usable road.
+ * The path the autopilot drives (the racing line kept on its road: the usable road, or `ownRangeAt`'s onto the kerbs)
+ * and the road under it: its curvature, the banking into each turn and the crests, built once per car and circuit
  */
-function autopilotProfile(
+function autopilotGeometry(
   track: BuiltTrackData,
   profile: CarSimProfile,
   edges: AutopilotEdges | null,
-  ownRangeAt?: (s: number, smp: TrackSamplePoint) => [number, number],
-  useGgv = false
-): Float32Array {
-  let perCar = apProfiles.get(track);
-  if (!perCar) apProfiles.set(track, (perCar = new Map()));
-  // The line this car drives here (`racingLineFor`): fixed for a circuit, as the cache is
-  const line = racingLineFor(profile.racingLine ?? 'f1', profile.id);
-  const key = (edges ? `${profile.id}:${line}:colliders` : `${profile.id}:${line}`) + (ownRangeAt ? ':kerbs' : '') + (useGgv ? ':ggv' : '');
+  ownRangeAt?: (s: number, smp: TrackSamplePoint) => [number, number]
+): AutopilotGeometry {
+  let perCar = apGeometries.get(track);
+  if (!perCar) apGeometries.set(track, (perCar = new Map()));
+  const key = autopilotKey(profile, edges, !!ownRangeAt);
   const cached = perCar.get(key);
   if (cached) return cached;
-  const rho = airDensityAt(track.baseAltitudeM ?? BASE_ALTITUDE_M);
-  const b = envelopeAt(profile.braking, rho);
-  const ggv = useGgv ? ggvForProfile(profile) : undefined;
+  const line = racingLineFor(profile.racingLine ?? 'f1', profile.id);
   const L = track.totalLengthM;
   const n = Math.ceil(L / AP_PROFILE_STEP_M);
   const ds = L / n;
@@ -1156,51 +1169,104 @@ function autopilotProfile(
   const vSpan = Math.max(1, Math.round(20 / ds));
   const height = (i: number) => track.getSampleAtDistance((((i % n) + n) % n) * ds).position.y;
   for (let i = 0; i < n; i++) crest[i] = Math.max(0, -(height(i + vSpan) - 2 * height(i) + height(i - vSpan)) / (vSpan * ds) ** 2);
+  const geo = { n, ds, k, gN, gT, crest };
+  perCar.set(key, geo);
+  return geo;
+}
+
+/**
+ * The own driver's speeds on its GGV limits over `geo`: `lat`, each point's cornering limit; `v`, that after the
+ * braking pass on the friction circle. `latScale`, where given, scales the cornering grip point by point (what the own
+ * driver learnt of each corner, `OwnCornerLearning`)
+ */
+function ggvProfileSpeeds(
+  geo: AutopilotGeometry,
+  profile: CarSimProfile,
+  ggv: GgvTable,
+  rho: number,
+  latScale?: ArrayLike<number>
+): { lat: Float32Array; v: Float32Array } {
+  const { n, ds, k, gN, gT, crest } = geo;
+  // Separate measured lateral and braking limits from the car's GGV table (altitude-adjusted for aero) so cars that
+  // brake harder than they corner (F1 2007, road cars, GT3) are never forced to under-brake to fit their cornering limit
+  const latGain = ownLatGain(profile);
+  const latAt = (u: number) => ggvAccelMs2(ggv.speedsMs, ggv.latG, u, rho) * AP_OWN_GGV_SCALE * latGain;
+  const brkAt = (u: number) => ggvAccelMs2(ggv.speedsMs, ggv.brakeG, u, rho) * AP_OWN_GGV_SCALE;
+  const muLat = ggv.latG[0] * AP_OWN_GGV_SCALE * latGain;
+  const scale = (i: number) => (latScale ? latScale[i] : 1);
   const v = new Float32Array(n);
-  if (ggv) {
-    // Separate measured lateral and braking limits from the car's GGV table (altitude-adjusted for aero) so cars that
-    // brake harder than they corner (F1 2007, road cars, GT3) are never forced to under-brake to fit their cornering limit
-    const latGain = ownLatGain(profile);
-    const latAt = (u: number) => ggvAccelMs2(ggv.speedsMs, ggv.latG, u, rho) * AP_OWN_GGV_SCALE * latGain;
-    const brkAt = (u: number) => ggvAccelMs2(ggv.speedsMs, ggv.brakeG, u, rho) * AP_OWN_GGV_SCALE;
-    const muLat = ggv.latG[0] * AP_OWN_GGV_SCALE * latGain;
-    const smoothCrest = new Float64Array(n);
-    for (let i = 0; i < n; i++) {
-      smoothCrest[i] = (crest[(i - 1 + n) % n] + 2 * crest[i] + crest[(i + 1) % n]) / 4;
-      const kk = Math.max(1e-5, (k[(i - 1 + n) % n] + 2 * k[i] + k[(i + 1) % n]) / 4);
-      // A crest unloads the car's weight (v²·κv), not its aero downforce, matching CarLimits.lateral in ggv.ts
-      const latEff = (u: number) => Math.max(0.5, latAt(u) + muLat * (G * (gN[i] - 1) - smoothCrest[i] * u * u));
-      const spare = (u: number) => latEff(u) + gT[i] - u * u * kk;
-      if (spare(110) >= 0) {
-        v[i] = 110;
-      } else {
-        let lo = 1;
-        let hi = 110;
-        for (let it = 0; it < 22; it++) {
-          const mid = 0.5 * (lo + hi);
-          if (spare(mid) >= 0) lo = mid;
-          else hi = mid;
-        }
-        v[i] = lo;
+  const smoothCrest = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    smoothCrest[i] = (crest[(i - 1 + n) % n] + 2 * crest[i] + crest[(i + 1) % n]) / 4;
+    const kk = Math.max(1e-5, (k[(i - 1 + n) % n] + 2 * k[i] + k[(i + 1) % n]) / 4);
+    const sc = scale(i);
+    // A crest unloads the car's weight (v²·κv), not its aero downforce, matching CarLimits.lateral in ggv.ts
+    const latEff = (u: number) => Math.max(0.5, (latAt(u) + muLat * (G * (gN[i] - 1) - smoothCrest[i] * u * u)) * sc);
+    const spare = (u: number) => latEff(u) + gT[i] - u * u * kk;
+    if (spare(110) >= 0) {
+      v[i] = 110;
+    } else {
+      let lo = 1;
+      let hi = 110;
+      for (let it = 0; it < 22; it++) {
+        const mid = 0.5 * (lo + hi);
+        if (spare(mid) >= 0) lo = mid;
+        else hi = mid;
       }
+      v[i] = lo;
     }
-    // Backward braking pass (twice round the lap so the wrap is consistent)
-    const muBrk = ggv.brakeG[0] * AP_OWN_GGV_SCALE;
-    for (let pass = 0; pass < 2 * n; pass++) {
-      const i = (n - 1 - (pass % n) + n) % n;
-      const j = (i + 1) % n;
-      const vj = v[j];
-      const dgJ = G * (gN[j] - 1) - smoothCrest[j] * vj * vj;
-      const aLatMax = Math.max(0.5, latAt(vj) + muLat * dgJ) + gT[j];
-      // The step turns as tightly as the tighter of its ends: read at its far end alone, a step braking into a short
-      // kink had the grip the kink's way out leaves (on Daytona's approach to the horseshoe the M6 was asked for 1.3 g
-      // of braking at 1.2 g sideways, ran 3 m wide and went off)
-      const aLat = Math.max(0, vj * vj * Math.max(k[i], k[j]) - gT[j]);
-      const r = Math.min(1, aLat / Math.max(1e-6, aLatMax));
-      const aLong = Math.max(0.5, brkAt(vj) + muBrk * dgJ) * Math.sqrt(Math.max(0.15, 1 - r * r));
-      v[i] = Math.min(v[i], Math.sqrt(vj * vj + 2 * aLong * ds));
-    }
+  }
+  const lat = v.slice();
+  // Backward braking pass (twice round the lap so the wrap is consistent)
+  const muBrk = ggv.brakeG[0] * AP_OWN_GGV_SCALE;
+  for (let pass = 0; pass < 2 * n; pass++) {
+    const i = (n - 1 - (pass % n) + n) % n;
+    const j = (i + 1) % n;
+    const vj = v[j];
+    const dgJ = G * (gN[j] - 1) - smoothCrest[j] * vj * vj;
+    const aLatMax = Math.max(0.5, (latAt(vj) + muLat * dgJ) * scale(j)) + gT[j];
+    // The step turns as tightly as the tighter of its ends: read at its far end alone, a step braking into a short
+    // kink had the grip the kink's way out leaves (on Daytona's approach to the horseshoe the M6 was asked for 1.3 g
+    // of braking at 1.2 g sideways, ran 3 m wide and went off)
+    const aLat = Math.max(0, vj * vj * Math.max(k[i], k[j]) - gT[j]);
+    const r = Math.min(1, aLat / Math.max(1e-6, aLatMax));
+    const aLong = Math.max(0.5, brkAt(vj) + muBrk * dgJ) * Math.sqrt(Math.max(0.15, 1 - r * r));
+    v[i] = Math.min(v[i], Math.sqrt(vj * vj + 2 * aLong * ds));
+  }
+  return { lat, v };
+}
+
+/**
+ * The f12026-car's own speed limit along the path its autopilot drives (the racing line kept on the asphalt),
+ * every `AP_PROFILE_STEP_M`: corner speed from its own grip and downforce, then a backward braking pass on the
+ * friction circle, so no braking is planned that the tyres need for turning. The circuit's profile is the LC26's,
+ * which corners and brakes harder than this car. `ownRangeAt`, where given, is the road the own driver takes onto the
+ * kerbs (`F12026CarSim.ownRangeAt`) in place of the autopilot's usable road. `latScale` (GGV cars only), where given,
+ * scales the cornering grip point by point, and the profile is not cached
+ */
+function autopilotProfile(
+  track: BuiltTrackData,
+  profile: CarSimProfile,
+  edges: AutopilotEdges | null,
+  ownRangeAt?: (s: number, smp: TrackSamplePoint) => [number, number],
+  useGgv = false,
+  latScale?: ArrayLike<number>
+): Float32Array {
+  let perCar = apProfiles.get(track);
+  if (!perCar) apProfiles.set(track, (perCar = new Map()));
+  const key = autopilotKey(profile, edges, !!ownRangeAt) + (useGgv ? ':ggv' : '');
+  const cached = latScale ? undefined : perCar.get(key);
+  if (cached) return cached;
+  const rho = airDensityAt(track.baseAltitudeM ?? BASE_ALTITUDE_M);
+  const b = envelopeAt(profile.braking, rho);
+  const ggv = useGgv ? ggvForProfile(profile) : undefined;
+  const geo = autopilotGeometry(track, profile, edges, ownRangeAt);
+  const { n, ds, k, gN, gT, crest } = geo;
+  let v: Float32Array;
+  if (ggv) {
+    v = ggvProfileSpeeds(geo, profile, ggv, rho, latScale).v;
   } else {
+    v = new Float32Array(n);
     // Fallback for custom/mod cars without a measured GGV table
     const c = AP_LATERAL_SHARE * 0.85 * 9.81;
     for (let i = 0; i < n; i++) {
@@ -1221,8 +1287,126 @@ function autopilotProfile(
       v[i] = Math.min(v[i], Math.sqrt(vj * vj + 2 * aLong * ds));
     }
   }
-  perCar.set(key, v);
+  if (!latScale) perCar.set(key, v);
   return v;
+}
+
+/**
+ * The own driver keeps its tyres in their window corner by corner, as a driver does over a few laps: through each
+ * corner it watches how much of its tyres' grip the busier axle uses (the share of each tyre's friction ellipse, load
+ * weighted, over the loaded part of the corner, at full pace), and on the way out it plans that corner on a little more
+ * grip if the tyres had some to spare, or a little less if they ran out or the car went wide. The GGV tables are a slow
+ * steer ramp on a level pad; a circuit's corners differ from it and from one another (the AMG's fronts used 74 % of
+ * their grip through Spielberg's turn 1 and 98-99 % through Daytona's infield at the same planned lateral g)
+ */
+const OWN_LEARN_USE_TARGET = 0.96;
+/** How far a pass moves the grip toward the target use (the power on its ratio), and at most (share per pass) */
+const OWN_LEARN_RATE = 0.6;
+const OWN_LEARN_STEP = 0.02;
+/**
+ * The grip a corner may be planned on, against the own driver's base (`AP_OWN_LAT_GAIN` included). A front-drive car
+ * learns no more than its base (`ownLatGain`): its fronts drive it out of the corner as well as turn it, and on 2 %
+ * more the Scirocco ran 2.7 m off the road out of Spielberg's turn 3, where its tyres had used half their grip
+ */
+const OWN_LEARN_BOUNDS: readonly [number, number] = [0.9, 1.15];
+/**
+ * A pass that took the car past its road (its CG 0.3 m past the edge and its kerb room), 2.5 m off its line or into a
+ * slide plans the corner on this much less grip, and the corner is never again planned on the grip that did it. A
+ * slide is a body slip past 5° and 2° past the car's own there on its base grip: an M1 Procar slides 11° through
+ * corners an AMG takes at 4°, and counted from 5° the M1 learnt its corners slower than it drove them
+ */
+const OWN_LEARN_INCIDENT = 0.96;
+const OWN_LEARN_PAST_ROAD_M = 0.3;
+const OWN_LEARN_LINE_ERR_M = 2.5;
+const OWN_LEARN_SLIDE_RAD = (5 * Math.PI) / 180;
+const OWN_LEARN_SLIDE_MORE_RAD = (2 * Math.PI) / 180;
+/** A pass earns more grip only if the car kept within this of its line (m) */
+const OWN_LEARN_TIDY_M = 1.5;
+/** Profile points either side of a corner's core it is watched over, and planned on its grip before it (braking in) */
+const OWN_LEARN_WATCH_PTS = 4;
+const OWN_LEARN_APPLY_BEFORE_PTS = 8;
+/** Corners closer than this many profile points are one corner (a chicane's two apexes) */
+const OWN_LEARN_JOIN_PTS = 6;
+/** Frames kept per pass through a corner (sampled every `OWN_LEARN_SAMPLE_EVERY` control steps) */
+const OWN_LEARN_MAX_FRAMES = 2048;
+const OWN_LEARN_SAMPLE_EVERY = 5;
+
+/** What the own driver learnt of each corner's grip on one circuit (`OWN_LEARN_USE_TARGET`) */
+interface OwnCornerLearning {
+  /** The circuit and the road it was laid out on (`autopilotEdges`) */
+  track: BuiltTrackData;
+  edges: AutopilotEdges | null;
+  /** Per profile point: the corner it is watched for, and the corner whose grip it is planned on (-1: none) */
+  watch: Int16Array;
+  apply: Int16Array;
+  /** Per corner: its grip against the base, the most it may learn (under the grip of its last incident), its passes */
+  gain: Float32Array;
+  ceiling: Float32Array;
+  passes: Int32Array;
+  /** Per corner: the car's body slip through it on its base grip (rad; NaN until a pass on it was seen) */
+  baseSlide: Float32Array;
+  /** The own driver's profile on the learnt grip (null while every corner is on the base) */
+  profile: Float32Array | null;
+  /** The corner being driven through and what was seen of it */
+  cur: number;
+  peakAy: number;
+  ays: Float32Array;
+  uses: Float32Array;
+  weights: Float32Array;
+  frames: number;
+  disturbed: boolean;
+  incident: boolean;
+  /** An incident between corners, charged to the corner the car comes to next (it was braking for it) */
+  incidentAhead: boolean;
+  /** The last corner ended in an incident: the car comes to the next one off its line or slow, and learns nothing there */
+  recovering: boolean;
+  /** The busier axle's use and the turn (m/s²), each over 0.1 s */
+  useF: number;
+  ayF: number;
+  /** The farthest the car ran off its line on this pass (m), and its largest body slip (rad) */
+  lineErr: number;
+  slide: number;
+}
+
+/**
+ * The own driver's corners on its profile: runs of points where the cornering limit sets the speed (the profile within
+ * 2 % of it, under 100 m/s), joined across gaps up to `OWN_LEARN_JOIN_PTS`. Per point, the corner it is watched for and
+ * the corner whose grip it plans on (the core, `OWN_LEARN_WATCH_PTS` around it, and `OWN_LEARN_APPLY_BEFORE_PTS` ahead
+ * of it where the car brakes and turns in)
+ */
+function ownCornerLayout(lat: Float32Array, v: Float32Array): { watch: Int16Array; apply: Int16Array; count: number } {
+  const n = v.length;
+  const watch = new Int16Array(n).fill(-1);
+  const apply = new Int16Array(n).fill(-1);
+  const core = (i: number) => lat[i] < 100 && v[i] >= 0.98 * lat[i];
+  // Start the walk in the middle of the longest straight, so no corner wraps past it
+  let bestLen = -1;
+  let i0 = 0;
+  for (let i = 0, run = 0; i < 2 * n; i++) {
+    if (core(i % n)) run = 0;
+    else if (++run > bestLen && run <= n) {
+      bestLen = run;
+      i0 = (i - Math.floor(run / 2)) % n;
+    }
+  }
+  if (bestLen >= n) return { watch, apply, count: 0 };
+  const runs: [number, number][] = [];
+  for (let j = 0; j < n; j++) {
+    if (!core((i0 + j) % n)) continue;
+    const last = runs[runs.length - 1];
+    if (last && j - last[1] <= OWN_LEARN_JOIN_PTS + 1) last[1] = j;
+    else runs.push([j, j]);
+  }
+  const fill = (arr: Int16Array, a: number, b: number, c: number) => {
+    for (let j = a; j <= b; j++) arr[(((i0 + j) % n) + n) % n] = c;
+  };
+  runs.forEach(([a, b], c) => fill(apply, a - OWN_LEARN_APPLY_BEFORE_PTS, b + OWN_LEARN_WATCH_PTS, c));
+  runs.forEach(([a, b], c) => fill(watch, a - OWN_LEARN_WATCH_PTS, b + OWN_LEARN_WATCH_PTS, c));
+  runs.forEach(([a, b], c) => {
+    fill(apply, a, b, c);
+    fill(watch, a, b, c);
+  });
+  return { watch, apply, count: runs.length };
 }
 
 /** The autopilot's semi-pro and assisted dials per profile (`autopilotPresetDials`) */
@@ -3996,6 +4180,7 @@ export class F12026CarSim implements SimulatorCar {
     if (!plan) {
       const lineErr = Math.abs(this.ownTargetAt(p.s, p.sample) - p.lateralOffset);
       vTarget *= 1 - 0.04 * Math.min(5, Math.max(0, lineErr - 1));
+      this.ownLearnObserve(p.s, speed, h, prof, ownLimitAt(p.s), lineErr, beta, this.aiSpeedCapMs < speed * 1.05, p.lateralOffset, p.sample);
     }
     // Waiting on the grid reaction timer (`aiSpeedCapMs <= 0.1` at rest): hold brake & clutch open while pre-revving to
     // launch RPM so the car leaves the line in its powerband without bogging down near idle
@@ -4202,13 +4387,193 @@ export class F12026CarSim implements SimulatorCar {
     return clamp(line + bias, Math.min(line, roadLo), Math.max(line, roadHi));
   }
 
-  /** The own driver's speed limit along the lap: its path onto the kerbs (`ownRangeAt`), else the autopilot's, using GGV limits */
+  /** The own driver's speed limit along the lap: its path onto the kerbs (`ownRangeAt`), else the autopilot's, using GGV limits, on the grip it learnt of each corner (`OwnCornerLearning`) */
   private ownProfile(): Float32Array {
+    const { edges, range } = this.ownPath();
+    const learnt = this.ownLearn;
+    if (learnt?.profile && learnt.track === this.track && learnt.edges === edges) return learnt.profile;
+    return autopilotProfile(this.track, this.profile, edges, range, true);
+  }
+
+  /** The own driver's road for its profile: the autopilot's usable road, or onto the flat kerbs (`ownRangeAt`) */
+  private ownPath(): { edges: AutopilotEdges | null; range?: (s: number, smp: TrackSamplePoint) => [number, number] } {
     const edges = this.autopilotEdges();
-    if (!edges || (this.profile.aiOwnKerbShare ?? OWN_KERB_SHARE) <= 0) {
-      return autopilotProfile(this.track, this.profile, edges, undefined, true);
+    if (!edges || (this.profile.aiOwnKerbShare ?? OWN_KERB_SHARE) <= 0) return { edges };
+    return { edges, range: (this.ownRangeFn ??= (s, smp) => this.ownRangeAt(s, smp)) };
+  }
+  private ownRangeFn: ((s: number, smp: TrackSamplePoint) => [number, number]) | null = null;
+
+  /** What the own driver learnt of each corner here (`OWN_LEARN_USE_TARGET`), laid out on first use; null without a GGV table */
+  private ownLearning(): OwnCornerLearning | null {
+    const ggv = ggvForProfile(this.profile);
+    if (!ggv) return null;
+    const { edges, range } = this.ownPath();
+    if (this.ownLearn && this.ownLearn.track === this.track && this.ownLearn.edges === edges) return this.ownLearn;
+    const geo = autopilotGeometry(this.track, this.profile, edges, range);
+    const { lat, v } = ggvProfileSpeeds(geo, this.profile, ggv, airDensityAt(this.track.baseAltitudeM ?? BASE_ALTITUDE_M));
+    const layout = ownCornerLayout(lat, v);
+    this.ownLearn = {
+      track: this.track,
+      edges,
+      watch: layout.watch,
+      apply: layout.apply,
+      gain: new Float32Array(layout.count).fill(1),
+      ceiling: new Float32Array(layout.count).fill(ownLatGain(this.profile) === 1 ? 1 : OWN_LEARN_BOUNDS[1]),
+      passes: new Int32Array(layout.count),
+      baseSlide: new Float32Array(layout.count).fill(Number.NaN),
+      profile: null,
+      cur: -1,
+      peakAy: 0,
+      ays: new Float32Array(OWN_LEARN_MAX_FRAMES),
+      uses: new Float32Array(OWN_LEARN_MAX_FRAMES),
+      weights: new Float32Array(OWN_LEARN_MAX_FRAMES),
+      frames: 0,
+      disturbed: true,
+      incident: false,
+      incidentAhead: false,
+      recovering: false,
+      useF: 0,
+      ayF: 0,
+      lineErr: 0,
+      slide: 0,
+    };
+    return this.ownLearn;
+  }
+  private ownLearn: OwnCornerLearning | null = null;
+  /** Whether the own driver learns its corners' grip as it laps (`OWN_LEARN_USE_TARGET`); off, it keeps what it has */
+  public aiOwnCornerLearning = true;
+  /** The car was placed since the own driver last looked: the corner it is in was only partly seen */
+  private ownLearnPlaced = true;
+  private ownLearnTick = 0;
+
+  /** Each corner's learnt grip against the own driver's base (`OwnCornerLearning`): for tools and suites */
+  public ownCornerGains(): { gain: number[]; passes: number[] } | null {
+    const learnt = this.ownLearn;
+    return learnt ? { gain: Array.from(learnt.gain), passes: Array.from(learnt.passes) } : null;
+  }
+
+  /**
+   * One control step of the own driver's corner learning (`OWN_LEARN_USE_TARGET`), at lap distance `s`: `prof` is the
+   * profile it drives on, `limit` its speed limit here at its pace (m/s), `lineErr` how far off its line it is (m),
+   * `beta` the body's slip (rad), `capped` whether a cap below its own limit (traffic, the pit lane) sets its speed,
+   * `lateral` the car's offset from the centre line (m, + right) on `sample`
+   */
+  private ownLearnObserve(
+    s: number,
+    speed: number,
+    h: number,
+    prof: Float32Array,
+    limit: number,
+    lineErr: number,
+    beta: number,
+    capped: boolean,
+    lateral: number,
+    sample: TrackSamplePoint
+  ): void {
+    if (!this.aiOwnCornerLearning) return;
+    const learn = this.ownLearning();
+    if (!learn || learn.gain.length === 0) return;
+    const n = learn.watch.length;
+    const L = this.track.totalLengthM;
+    const c = learn.watch[Math.min(n - 1, Math.floor((wrap(s, L) / L) * n))];
+    if (c !== learn.cur) {
+      if (learn.cur >= 0) this.ownLearnEvaluate(learn);
+      learn.cur = c;
+      learn.frames = 0;
+      learn.peakAy = 0;
+      learn.lineErr = 0;
+      learn.slide = 0;
+      learn.incident = c >= 0 && learn.incidentAhead;
+      learn.incidentAhead = false;
+      // The corner the car is placed in (the grid, a recovery) was only partly seen; one after an incident is driven
+      // off its line or slow
+      if (c >= 0) {
+        learn.disturbed = this.ownLearnPlaced || learn.recovering;
+        learn.recovering = false;
+      }
     }
-    return autopilotProfile(this.track, this.profile, edges, (s, smp) => this.ownRangeAt(s, smp), true);
+    this.ownLearnPlaced = false;
+    if (!(c >= 0 ? learn.incident : learn.incidentAhead)) {
+      const half = sample.width / 2;
+      let past = Math.abs(lateral) - half;
+      if (past > OWN_LEARN_PAST_ROAD_M) {
+        const [lo, hi] = this.ownRangeAt(s, sample);
+        past -= Math.max(0, (lateral >= 0 ? hi : -lo) - half);
+      }
+      if (this.telemetry.offTrack || past > OWN_LEARN_PAST_ROAD_M || lineErr > OWN_LEARN_LINE_ERR_M) {
+        if (c >= 0) learn.incident = true;
+        else learn.incidentAhead = true;
+      }
+    }
+    if (c < 0) return;
+    learn.lineErr = Math.max(learn.lineErr, lineErr);
+    learn.slide = Math.max(learn.slide, Math.abs(beta));
+    const v = this.vehicle;
+    // Learnt only on a dry road, on its own line, at its own pace
+    if (v.wetness > 0.05 || capped || Math.abs(this.aiLineBiasM) > 0.5) learn.disturbed = true;
+    // The busier axle's use of its tyres and the turn, each over 0.1 s (a kerb's blow is not the corner's)
+    const w = v.wheels;
+    const uF = (w[0].circleFraction * w[0].fz + w[1].circleFraction * w[1].fz) / Math.max(1, w[0].fz + w[1].fz);
+    const uR = (w[2].circleFraction * w[2].fz + w[3].circleFraction * w[3].fz) / Math.max(1, w[2].fz + w[3].fz);
+    const blend = Math.min(1, h / 0.1);
+    learn.useF += (Math.max(uF, uR) - learn.useF) * blend;
+    learn.ayF += (Math.abs(speed * this.bodyYawRate()) - learn.ayF) * blend;
+    if (this.ownLearnTick++ % OWN_LEARN_SAMPLE_EVERY !== 0 || learn.frames >= OWN_LEARN_MAX_FRAMES) return;
+    // Only where the car runs at its limit: below it (out of a corner on the power) the grip does not set its speed.
+    // A car planned below its profile (a slower level, the tuning) uses less of its tyres: its use is read as at the
+    // profile's speed (lateral force goes with the square of it)
+    if (speed < 0.97 * limit || speed > 1.05 * limit) return;
+    const q = limit / Math.max(1, sampleGrid(prof, s, L / prof.length));
+    if (q < 0.8 || q > 1.12) return;
+    learn.ays[learn.frames] = learn.ayF;
+    learn.uses[learn.frames] = learn.useF / (q * q);
+    learn.weights[learn.frames] = h;
+    learn.frames++;
+    learn.peakAy = Math.max(learn.peakAy, learn.ayF);
+  }
+
+  /** The own driver leaves corner `learn.cur`: its grip moves toward the tyres' window (`OWN_LEARN_USE_TARGET`) */
+  private ownLearnEvaluate(learn: OwnCornerLearning): void {
+    const c = learn.cur;
+    if (!learn.disturbed && learn.frames >= 10) {
+      if (Number.isNaN(learn.baseSlide[c]) && learn.gain[c] <= 1 && !learn.incident) learn.baseSlide[c] = learn.slide;
+      else if (learn.slide > Math.max(OWN_LEARN_SLIDE_RAD, learn.baseSlide[c] + OWN_LEARN_SLIDE_MORE_RAD)) learn.incident = true;
+    }
+    learn.recovering = learn.incident;
+    if (learn.disturbed || learn.frames < 10) return;
+    let g = learn.gain[c];
+    if (learn.incident) {
+      learn.ceiling[c] = Math.min(learn.ceiling[c], 0.99 * g);
+      g *= OWN_LEARN_INCIDENT;
+    } else {
+      // Under 0.5 g the corner never pressed the tyres: nothing to learn
+      if (learn.peakAy < 0.5 * G) return;
+      // The loaded part of the corner: where it turned at 85 % of its hardest or more
+      const floor = 0.85 * learn.peakAy;
+      let sw = 0;
+      let su = 0;
+      for (let j = 0; j < learn.frames; j++) {
+        if (learn.ays[j] < floor) continue;
+        sw += learn.weights[j];
+        su += learn.weights[j] * learn.uses[j];
+      }
+      if (sw <= 0) return;
+      const use = su / sw;
+      // Tyres in their window or past it take the corner back toward its base grip, never under it: that is for an
+      // incident to do (a corner at its limit on the base is driven as it was)
+      const step = clamp(Math.pow(OWN_LEARN_USE_TARGET / Math.max(0.3, use), OWN_LEARN_RATE), 1 - OWN_LEARN_STEP, 1 + OWN_LEARN_STEP);
+      // and only a tidy pass earns more: a car that ran wide of its line found the corner's limit there, whatever its
+      // tyres' use says
+      g = step >= 1 ? (learn.lineErr < OWN_LEARN_TIDY_M ? g * step : g) : Math.max(Math.min(g, 1), g * step);
+    }
+    g = clamp(g, OWN_LEARN_BOUNDS[0], Math.max(OWN_LEARN_BOUNDS[0], learn.ceiling[c]));
+    learn.passes[c]++;
+    if (Math.abs(g - learn.gain[c]) < 1e-3) return;
+    learn.gain[c] = g;
+    const scale = new Float32Array(learn.apply.length);
+    for (let i = 0; i < scale.length; i++) scale[i] = learn.apply[i] >= 0 ? learn.gain[learn.apply[i]] : 1;
+    const { edges, range } = this.ownPath();
+    learn.profile = autopilotProfile(this.track, this.profile, edges, range, true, scale);
   }
 
   /** The room the barriers leave a traffic bias off a plan's path (`wallBiasRoomOf`), built on first use per plan */
@@ -4496,6 +4861,8 @@ export class F12026CarSim implements SimulatorCar {
    */
   private resetVehicle(x: number, z: number, yawRad: number, speedMs = 0, keepTyres = false): void {
     this.vehicle.reset(x, z, yawRad, speedMs, keepTyres);
+    // The corner the own driver is in was only partly seen (`ownLearnObserve`)
+    this.ownLearnPlaced = true;
     // A manual clutch's car put down at rest: in Neutral, so the engine keeps running until the driver moves off
     // (its outputs were written by the reset: the gauge says Neutral from the first frame)
     if (spawnsInNeutral(this.restInNeutral, this.aiAutopilot, speedMs)) this.vehicle.gear = this.vehicle.telemetry.gear = 0;
