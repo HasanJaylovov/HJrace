@@ -29,6 +29,8 @@ export interface CarExtFxControllerOptions {
   opponent?: boolean;
   /** Offset from rig root to `bodyGroup` (used when forwarding positions to `CarHeadlights`) */
   bodyOffset?: THREE.Vector3;
+  /** The driver's eye in `bodyGroup`'s frame (the model's cockpit camera): its cockpit's lamps are lit as a dash's */
+  cabinEye?: THREE.Vector3;
 }
 
 /** Runtime state supplied from the driving session (lighting, weather, wipers, turn signals) */
@@ -183,7 +185,11 @@ export class CarExtFxController {
     // Order matters: materials first (upgrades paint/glass/brakes/tyres), then lights (emissives/flares),
     // then animations, particles, and cockpit displays.
     this.materials = new CarExtMaterials(rigRoot, extFx, { opponent: this.opponent, bodyRoot: bodyGroup });
-    this.lights = new CarExtLights(bodyGroup, extFx, { opponent: this.opponent, skipPrimaryFlares: true });
+    this.lights = new CarExtLights(bodyGroup, extFx, {
+      opponent: this.opponent,
+      skipPrimaryFlares: true,
+      cabinEye: opts?.cabinEye,
+    });
     this.animations = new CarExtAnimations(rigRoot, clips, extFx, { opponent: this.opponent });
     this.particles = new CarExtParticles(bodyGroup, extFx, { opponent: this.opponent });
     this.displays = new CarExtDisplays(bodyGroup, extFx, { opponent: this.opponent });

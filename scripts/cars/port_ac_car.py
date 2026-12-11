@@ -1436,6 +1436,14 @@ def auto_spec(m, stats, preset, by_name=None):
 
     paint_of = next((p for p in preset.get('paint', ()) if p != name and diff and
                      (by_name.get(p) or {}).get('maps', {}).get('txDiffuse') == diff), None) if by_name else None
+    # A multimap whose own detail is another texture than the paint's takes its colour from that detail, not from the
+    # paint's: the Zonda C12R's accents (#0044CC) and carbon draw on the paint's AO atlas with details of their own, and
+    # in the paint's bake (#001133) they were near black
+    if paint_of and det:
+        pm = by_name[paint_of]
+        own_det = pm['maps'].get('txDetail') if 'MultiMap' in pm['shader'] and pm['props'].get('useDetail', 0) >= 0.5 else None
+        if own_det and det.lower() != own_det.lower():
+            paint_of = None
     if paint_of and not glass:
         # Another part drawn from the paint's own atlas (a banner, a weatherstrip, a wishbone): the paint's texture, so a
         # livery changes one file for both. The atlas's alpha is the multimap mask, not transparency
