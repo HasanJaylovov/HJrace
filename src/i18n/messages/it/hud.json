@@ -577,7 +577,7 @@
     "cardLabel": "Riepilogo del giro {lap}",
     "invalid": "Non valido",
     "pb": "RP",
-    "invalidWall": "Non valido: contatto con il muro",
+    "invalidWall": "Non valido: barriera toccata",
     "invalidLimits": "Non valido: limiti della pista",
     "autopilot": "Pilota automatico: fuori classifica",
     "personalBest": "Record personale",

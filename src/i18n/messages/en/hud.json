@@ -577,7 +577,7 @@
     "cardLabel": "Lap {lap} summary",
     "invalid": "Invalid",
     "pb": "PB",
-    "invalidWall": "Invalid: wall contact",
+    "invalidWall": "Invalid: touched a barrier",
     "invalidLimits": "Invalid: track limits",
     "autopilot": "Autopilot: not ranked",
     "personalBest": "Personal best",

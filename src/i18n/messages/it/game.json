@@ -177,7 +177,7 @@
       "notFaster": "Non più veloce del tuo giro migliore",
       "refused": "La classifica online ha rifiutato questo giro",
       "trialLimits": "Questo giro ha superato i limiti della pista",
-      "trialWall": "Questo giro è stato cancellato per un contatto con il muro",
+      "trialWall": "Questo giro è stato cancellato per aver toccato la barriera",
       "wallHit": "Questo giro ha colpito forte un muro, quindi resta fuori dalle classifiche online",
       "trialAutopilot": "Il pilota automatico ha guidato parte di questo giro"
     }
@@ -895,6 +895,7 @@
     "lapDeleted": "Giro cancellato",
     "wallDeleted": "Contatto con il muro · giro cancellato",
     "rodeWallBeforeLine": "Strisciato sul muro prima della linea",
+    "touchedBarrierBeforeLine": "Barriera toccata prima della linea",
     "limitsDeleted": "Limiti della pista · giro cancellato",
     "offBeforeLine": "Fuori pista prima della linea",
     "nextLapToo": "Anche il giro successivo",
@@ -910,8 +911,8 @@
     "limitsGained": "Limiti della pista · {seconds} s guadagnati",
     "limitsCutMetres": "Limiti della pista · {metres} m tagliati",
     "limitsMajorCut": "Limiti della pista · taglio importante",
-    "why": "{reason, select, illegal_overtake {Sorpasso irregolare · posizione non restituita} corner_cut {Curva tagliata} not_lifted {Gas non rilasciato} other {Tempo guadagnato}}",
-    "limitsWhy": "Limiti della pista · {reason, select, illegal_overtake {sorpasso irregolare · posizione non restituita} corner_cut {curva tagliata} not_lifted {gas non rilasciato} other {tempo guadagnato}}",
+    "why": "{reason, select, illegal_overtake {Sorpasso irregolare · posizione non restituita} corner_cut {Curva tagliata} not_lifted {Gas non rilasciato} wall_contact {Barriera toccata · giro cancellato} other {Tempo guadagnato}}",
+    "limitsWhy": "Limiti della pista · {reason, select, illegal_overtake {sorpasso irregolare · posizione non restituita} corner_cut {curva tagliata} not_lifted {gas non rilasciato} wall_contact {barriera toccata} other {tempo guadagnato}}",
     "warningCount": "Limiti della pista · avviso {count}/{max}",
     "points": "{points} pt",
     "strikes": "{count, plural, one {# infrazione} other {# infrazioni}}",

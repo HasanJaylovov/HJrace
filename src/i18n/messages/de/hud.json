@@ -577,7 +577,7 @@
     "cardLabel": "Übersicht Runde {lap}",
     "invalid": "Ungültig",
     "pb": "PB",
-    "invalidWall": "Ungültig: Wandkontakt",
+    "invalidWall": "Ungültig: Bande berührt",
     "invalidLimits": "Ungültig: Streckenlimits",
     "autopilot": "Autopilot: nicht gewertet",
     "personalBest": "Persönliche Bestzeit",

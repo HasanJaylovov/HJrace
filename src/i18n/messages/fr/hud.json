@@ -577,7 +577,7 @@
     "cardLabel": "Résumé du tour {lap}",
     "invalid": "Invalide",
     "pb": "RP",
-    "invalidWall": "Invalide : contact avec le mur",
+    "invalidWall": "Invalide : a touché la barrière",
     "invalidLimits": "Invalide : limites de piste",
     "autopilot": "Pilote auto : non classé",
     "personalBest": "Record personnel",

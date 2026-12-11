@@ -177,7 +177,7 @@
       "notFaster": "Não é mais rápida que sua melhor volta",
       "refused": "O ranking online recusou esta volta",
       "trialLimits": "Esta volta passou dos limites de pista",
-      "trialWall": "Esta volta foi apagada por bater no muro",
+      "trialWall": "Esta volta foi apagada por tocar na barreira",
       "wallHit": "Esta volta bateu forte no muro, então fica fora dos rankings online",
       "trialAutopilot": "O piloto automático dirigiu parte desta volta"
     }
@@ -895,6 +895,7 @@
     "lapDeleted": "Volta anulada",
     "wallDeleted": "Contato com o muro · volta anulada",
     "rodeWallBeforeLine": "Raspou no muro antes da linha",
+    "touchedBarrierBeforeLine": "Tocou na barreira antes da linha",
     "limitsDeleted": "Limites de pista · volta anulada",
     "offBeforeLine": "Fora antes da linha",
     "nextLapToo": "Próxima volta também",
@@ -910,8 +911,8 @@
     "limitsGained": "Limites de pista · {seconds} s ganhos",
     "limitsCutMetres": "Limites de pista · {metres} m cortados",
     "limitsMajorCut": "Limites de pista · grande corte",
-    "why": "{reason, select, illegal_overtake {Ultrapassagem ilegal · posição não devolvida} corner_cut {Corte de curva} not_lifted {Não aliviou} other {Tempo ganho}}",
-    "limitsWhy": "Limites de pista · {reason, select, illegal_overtake {ultrapassagem ilegal · posição não devolvida} corner_cut {corte de curva} not_lifted {não aliviou} other {tempo ganho}}",
+    "why": "{reason, select, illegal_overtake {Ultrapassagem ilegal · posição não devolvida} corner_cut {Corte de curva} not_lifted {Não aliviou} wall_contact {Tocou na barreira · volta anulada} other {Tempo ganho}}",
+    "limitsWhy": "Limites de pista · {reason, select, illegal_overtake {ultrapassagem ilegal · posição não devolvida} corner_cut {corte de curva} not_lifted {não aliviou} wall_contact {tocou na barreira} other {tempo ganho}}",
     "warningCount": "Limites de pista · aviso {count}/{max}",
     "points": "{points} pts",
     "strikes": "{count, plural, one {# infração} other {# infrações}}",

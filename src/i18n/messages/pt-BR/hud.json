@@ -577,7 +577,7 @@
     "cardLabel": "Resumo da volta {lap}",
     "invalid": "Inválida",
     "pb": "RP",
-    "invalidWall": "Inválida: contato com o muro",
+    "invalidWall": "Inválida: tocou na barreira",
     "invalidLimits": "Inválida: limites de pista",
     "autopilot": "Piloto automático: sem ranking",
     "personalBest": "Recorde pessoal",
