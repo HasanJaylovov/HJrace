@@ -152,8 +152,8 @@ function mergeTwo(a: THREE.BufferGeometry, b: THREE.BufferGeometry): THREE.Buffe
   const hit = createGroundHit();
   const at = (q: TrackColliderQuery, s: number, lat: number) => (q.query(-lat, s, 1, hit) ? hit.surface : 'none');
   const q = TrackColliderQuery.fromTrackRoot(root, DEFAULT_SURFACE_TABLE, { conformSurfaces: true, prepare: (r) => applyDrawnSurfaceRules(r, track, [], RULES) });
-  check('a band: drawn street over grass is road between its offsets, on its side, along its stretch', at(q, 40, -6.5) === 'road' && at(q, 40, -9) === 'grass' && at(q, 80, -10.5) === 'grass',
-    [at(q, 40, -6.5), at(q, 40, -9), at(q, 80, -10.5)].join(' '));
+  check('a band: drawn street over grass is road between its offsets, on its side, along its stretch', at(q, 40, -6.5) === 'road' && at(q, 40, -9) === 'grass' && at(q, 65, -6.5) === 'grass' && at(q, 80, -10.5) === 'grass',
+    [at(q, 40, -6.5), at(q, 40, -9), at(q, 65, -6.5), at(q, 80, -10.5)].join(' '));
   check('a profile: interpolates its offsets between stations', at(q, 72, -6.5) === 'road' && at(q, 72, -8.5) === 'grass' && at(q, 88, -9.8) === 'road' && at(q, 88, -11.5) === 'grass',
     [at(q, 72, -6.5), at(q, 72, -8.5), at(q, 88, -9.8), at(q, 88, -11.5)].join(' '));
   const off = at(q, 120, 10);

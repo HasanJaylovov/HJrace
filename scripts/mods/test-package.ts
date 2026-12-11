@@ -29,7 +29,7 @@ import { driveCheck, type DriveCheck } from "../cars/ac-physics-patch";
 import { loadGlbGeometry } from "../lib/glb-geometry";
 import { aiLapsOn, type AiLaps } from "./lib/ai-laps";
 import { classLabel } from "./lib/car-classes";
-import { aiCheckWords } from "./lib/circuit-build";
+import { aiCheckWords, lapTime } from "./lib/circuit-build";
 import { checkPackage, hashFolder, report } from "./lib/package-check";
 import { soundLevelWords } from "./lib/sound-level";
 
@@ -38,8 +38,6 @@ const say = (what: string) => console.log(`      ${what}`);
 const warn = (what: string) => console.log(`warning: ${what}`);
 /** A finding, in a sentence the launcher's Mods panel lists (its `result:` line) */
 const result = (what: string) => console.log(`result: ${what}`);
-
-const lapTime = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
 
 /** The drive check in words */
 function driveWords(d: DriveCheck): string {

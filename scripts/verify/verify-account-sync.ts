@@ -22,6 +22,7 @@ import {
   AUDIO_SPLIT,
   KEY_CLASSES,
   LATER_ACCOUNT_MEMBERS,
+  LATER_MEMBER_RELEASES,
   PRESETS_MAX,
   SETTINGS_KEY,
   SETTINGS_SPLIT,
@@ -933,6 +934,37 @@ async function main2(): Promise<void> {
     check("this device's own spotter choice still wins over a save that never had one", audioOf(mine).spotter === true, JSON.stringify(audioOf(mine)));
     const fresh = combineSaves(updated(), cloudWith({}), "combine", { base: before().account?.base });
     check("against a save from before the spotter, this device's defaults go up", audioOf(fresh).spotter === false && audioOf(fresh).spotterVoice === "jim");
+
+    // Later members that came in more than one release: each release's members, and only those of the field
+    check(
+      "LATER_MEMBER_RELEASES lists each of a field's later members once, and no other",
+      Object.entries(LATER_MEMBER_RELEASES).every(([field, releases]) => {
+        const named = releases.flat();
+        const later = Object.keys(LATER_ACCOUNT_MEMBERS[field] ?? {});
+        return new Set(named).size === named.length && named.length === later.length && later.every((m) => named.includes(m));
+      }),
+    );
+    // A device whose last sync was on the 6 Dec 2026 build: the race with its pit stops (at their default, which a
+    // hash of the build before them leaves out), without the length, minutes and Fuel use that came after
+    const raceNow = structuredClone(DEFAULT_PLAYER_SETTINGS.race) as unknown as Record<string, unknown>;
+    const race6Dec: Record<string, unknown> = { ...raceNow };
+    for (const m of ["length", "minutes", "fuelUse"]) delete race6Dec[m];
+    const hRace6Dec = hashText(stableStringify(race6Dec));
+    const synced6Dec = (): SyncState => ({
+      ...emptySyncState(),
+      since: 1_000,
+      settings: { race: { h: hRace6Dec, t: 1_000 } },
+      account: { id: "acc1", rev: 1, appliedRev: 1, base: { keys: {}, settings: { race: hRace6Dec } }, lastSyncedAt: 1_000, localHash: "", fetched: [] },
+    });
+    const raceUpdated = collect(memoryStorage({ [SETTINGS_KEY]: settingsWith({ race: raceNow }) }), synced6Dec(), { now: 3_000, savedBy: "Updated later" }).doc;
+    const raceChosen = { ...race6Dec, length: "time", minutes: 30, fuelUse: true };
+    const raceCloud = doc({ settings: { race: { value: raceChosen, t: 2_000 } } });
+    const raceOut = combineSaves(raceUpdated, raceCloud, "combine", { base: synced6Dec().account?.base }).settings.race?.value as Record<string, unknown>;
+    check(
+      "a device last synced on the 6 Dec build takes another device's race length and Fuel use over its own new defaults",
+      raceOut?.length === "time" && raceOut?.minutes === 30 && raceOut?.fuelUse === true && raceOut?.pitStops === raceNow.pitStops,
+      JSON.stringify(raceOut),
+    );
 
     // The whole way through the engine: B last synced on the build before; A, updated, changes the spotter and the
     // laps; B updates (its first save stores the new defaults) and syncs

@@ -163,10 +163,19 @@ export const NEXT_START_RACE_KEYS = [
 
 export type NextStartRaceKey = (typeof NEXT_START_RACE_KEYS)[number];
 
-/** The rows of `current` that differ from the setup the race on track was started with (`applied`) */
+/**
+ * The rows of `current` that differ from the setup the race on track was started with (`applied`). A race's length
+ * row it doesn't run to (the minutes of a lap race, the laps of a timed one) is kept for a later switch, not pending
+ */
 export function pendingRaceSetupKeys(applied: RaceSetup | null | undefined, current: RaceSetup | null | undefined): NextStartRaceKey[] {
   if (!applied || !current) return [];
-  return NEXT_START_RACE_KEYS.filter((k) => applied[k] !== current[k]);
+  const sameLength = applied.length === current.length;
+  return NEXT_START_RACE_KEYS.filter((k) => {
+    if (applied[k] === current[k]) return false;
+    if (sameLength && k === 'minutes' && current.length === 'laps') return false;
+    if (sameLength && k === 'laps' && current.length === 'time') return false;
+    return true;
+  });
 }
 
 /** The start a race with this setup gets from the pause menu's Restart race (`startAiRace`'s own default) */

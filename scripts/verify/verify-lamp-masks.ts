@@ -53,6 +53,34 @@ const d = islandGlowPerTriangle(us, vs, [
 ]);
 check("an island named twice takes the stronger glow", Math.abs(d[0] - 0.8) < 1e-6 && Math.abs(d[1] - 0.8) < 1e-6);
 
+// Zero-UV-area (collapsed) triangles never match an island point, even when joined to other faces
+const collapsedTris: [number, number][][] = [
+  [[0.3, 0.3], [0.3, 0.3], [0.3, 0.3]],
+  [[0.3, 0.3], [0.4, 0.3], [0.4, 0.4]],
+];
+const e = islandGlowPerTriangle(
+  collapsedTris.flatMap((t) => t.map((p) => p[0])),
+  collapsedTris.flatMap((t) => t.map((p) => p[1])),
+  [[0.9, 0.9]],
+);
+check("a zero-UV-area triangle stays dark for an unrelated point", e[0] === -1 && e[1] === -1, [...e].join(","));
+
+// Islands unwrapped in another UV tile (positive or negative) still match 0-1 island points
+const tiledTris: [number, number][][] = [
+  [[1.1, 2.1], [1.3, 2.1], [1.3, 2.3]],
+  [[1.1, 2.1], [1.3, 2.3], [1.1, 2.3]],
+  [[-1.0, -1.0], [-0.8, -1.0], [-0.8, -0.8]],
+];
+const f = islandGlowPerTriangle(
+  tiledTris.flatMap((t) => t.map((p) => p[0])),
+  tiledTris.flatMap((t) => t.map((p) => p[1])),
+  [
+    [0.15, 0.25, 0.7],
+    [0.1, 0.05, 0.5],
+  ],
+);
+check("a lamp unwrapped in another UV tile lights at its glow", Math.abs(f[0] - 0.7) < 1e-6 && Math.abs(f[1] - 0.7) < 1e-6 && Math.abs(f[2] - 0.5) < 1e-6, [...f].join(","));
+
 // Each car's named islands lie on its model's front lamp
 const MODELS: Partial<Record<CarId, { file: string; material: string }>> = {
   "amg-gt3": { file: "public/cars/amg-gt3-evo/model/amg-gt3-evo.glb", material: "MI_Mercedes_AMG_GT3_Evo_Lights" },

@@ -25,8 +25,7 @@ func pickFolder(start string) (string, error) {
 	out, err := cmd.Output()
 	if err != nil {
 		var exit *exec.ExitError
-		// zenity and kdialog say a cancel with 1 alone; osascript with error -128 (anything else is an error)
-		if errors.As(err, &exit) && (runtime.GOOS != "darwin" || strings.Contains(stderr.String(), "-128")) {
+		if ctx.Err() == nil && errors.As(err, &exit) && folderDialogCancelled(runtime.GOOS, exit.ExitCode(), stderr.String()) {
 			return "", nil
 		}
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
@@ -39,6 +38,16 @@ func pickFolder(start string) (string, error) {
 		return "", nil
 	}
 	return filepath.Clean(picked), nil
+}
+
+// folderDialogCancelled reports whether a non-zero exit of the folder dialog on goos means the player cancelled it:
+// osascript exits 1 with error -128, and zenity and kdialog exit 1 alone; any other failure (crash, signal, other code)
+// is an error.
+func folderDialogCancelled(goos string, exitCode int, stderr string) bool {
+	if goos == "darwin" {
+		return exitCode == 1 && strings.Contains(stderr, "-128")
+	}
+	return exitCode == 1
 }
 
 // folderDialogCommand is the program that shows a folder dialog on goos, found with lookPath ("" when there is
