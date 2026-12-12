@@ -3,14 +3,26 @@
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 type DriveInput = { throttle: boolean; brake: boolean; left: boolean; right: boolean };
 type Quality = "low" | "medium" | "high";
-type CarPresetId = "apex" | "volt" | "rally";
-const CAR_PRESETS: { id: CarPresetId; name: string; color: number; hex: string; detail: string }[] = [
-  { id: "apex", name: "APEX GT", color: 0xcaff00, hex: "#caff00", detail: "Balanced handling" },
-  { id: "volt", name: "VOLT S", color: 0x3a86ff, hex: "#3a86ff", detail: "Agile street setup" },
-  { id: "rally", name: "RALLY X", color: 0xe63946, hex: "#e63946", detail: "Track-focused feel" },
+type CarPresetId = "byd-song-plus" | "cobalt" | "damas" | "onix" | "tracker";
+type CarPreset = {
+  id: CarPresetId;
+  name: string;
+  color: number;
+  hex: string;
+  detail: string;
+  modelUrl: string;
+  targetLength: number;
+};
+const CAR_PRESETS: CarPreset[] = [
+  { id: "byd-song-plus", name: "BYD SONG PLUS", color: 0x263d54, hex: "#263d54", detail: "Electric SUV · 4.75 m", modelUrl: "/models/uzbek-cars/byd_song_plus.glb", targetLength: 4.75 },
+  { id: "cobalt", name: "CHEVROLET COBALT", color: 0x7f8790, hex: "#7f8790", detail: "Sedan · 4.48 m", modelUrl: "/models/uzbek-cars/chevrolet_cobalt_ltz.glb", targetLength: 4.48 },
+  { id: "damas", name: "CHEVROLET DAMAS", color: 0xe8e8e8, hex: "#e8e8e8", detail: "Van · 3.8 m", modelUrl: "/models/uzbek-cars/chevrolet_damas.glb", targetLength: 3.8 },
+  { id: "onix", name: "CHEVROLET ONIX", color: 0x9b2731, hex: "#9b2731", detail: "Hatchback · 4.16 m", modelUrl: "/models/uzbek-cars/chevrolet_onix.glb", targetLength: 4.16 },
+  { id: "tracker", name: "CHEVROLET TRACKER", color: 0x344c43, hex: "#344c43", detail: "SUV · 4.27 m", modelUrl: "/models/uzbek-cars/chevrolet_tracker_2.glb", targetLength: 4.27 },
 ];
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
@@ -222,7 +234,7 @@ export default function QuickRacePage() {
   const [quality, setQuality] = useState<Quality>("medium");
   const [started, setStarted] = useState(false);
   const [gear, setGear] = useState("N");
-  const [selectedCarId, setSelectedCarId] = useState<CarPresetId>("apex");
+  const [selectedCarId, setSelectedCarId] = useState<CarPresetId>("cobalt");
   const selectedCar = CAR_PRESETS.find((preset) => preset.id === selectedCarId) ?? CAR_PRESETS[0];
 
   useEffect(() => {
@@ -250,9 +262,48 @@ export default function QuickRacePage() {
     scene.add(sun);
     makeTrack(scene);
 
-    const car = makeCar(selectedCar.color);
+    // Keep a lightweight fallback visible while the selected GLB is loading.
+    let car = makeCar(selectedCar.color);
     car.position.set(100, 0, 0);
     scene.add(car);
+    const loader = new GLTFLoader();
+    loader.load(
+      selectedCar.modelUrl,
+      (gltf) => {
+        if (disposed) return;
+        const model = gltf.scene;
+        model.updateMatrixWorld(true);
+        let bounds = new THREE.Box3().setFromObject(model);
+        const initialSize = bounds.getSize(new THREE.Vector3());
+        // Normalize models authored with their length along X to the game's +Z forward axis.
+        if (initialSize.x > initialSize.z * 1.05) model.rotation.y = Math.PI / 2;
+        model.updateMatrixWorld(true);
+        bounds = new THREE.Box3().setFromObject(model);
+        const size = bounds.getSize(new THREE.Vector3());
+        const horizontalLength = Math.max(size.x, size.z);
+        if (horizontalLength > 0) model.scale.setScalar(selectedCar.targetLength / horizontalLength);
+        model.updateMatrixWorld(true);
+        bounds = new THREE.Box3().setFromObject(model);
+        const center = bounds.getCenter(new THREE.Vector3());
+        model.position.x -= center.x;
+        model.position.y -= bounds.min.y;
+        model.position.z -= center.z;
+        model.traverse((object) => {
+          if (object instanceof THREE.Mesh) {
+            object.castShadow = true;
+            object.receiveShadow = true;
+          }
+        });
+        const importedCar = new THREE.Group();
+        importedCar.add(model);
+        importedCar.position.set(100, 0, 0);
+        scene.remove(car);
+        car = importedCar;
+        scene.add(car);
+      },
+      undefined,
+      (error) => console.error(`Could not load ${selectedCar.name} model`, error),
+    );
 
     // Procedural AI traffic: original generic cars, not branded/licensed models.
     const rivalPhases = [0.72, 1.48, 5.35];
@@ -402,7 +453,7 @@ export default function QuickRacePage() {
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-4 bg-gradient-to-b from-black/75 to-transparent px-4 pb-12 pt-4 sm:px-8">
         <div>
           <div className="text-xs font-black tracking-[0.32em] text-[#caff00]">HJ RACE / QUICK SESSION</div>
-          <div className="mt-1 text-[10px] font-bold tracking-[0.18em] text-white/70">{selectedCar.name}</div>
+          <div className="mt-1 text-[10px] font-bold tracking-[0.18em] text-white/70">{selectedCar.name} · {selectedCar.detail}</div>
           <div className="mt-1 text-2xl font-black italic tracking-tight sm:text-4xl">STREET CIRCUIT</div>
           <div className="mt-1 text-[10px] tracking-[0.2em] text-white/60">ARCADE RACE · PROCEDURAL TRACK · 3 AI RIVALS</div>
         </div>
@@ -455,7 +506,7 @@ export default function QuickRacePage() {
             <div className="text-xs font-black tracking-[0.3em] text-[#caff00]">HJ RACE</div>
             <h1 className="mt-2 text-4xl font-black italic">READY TO DRIVE?</h1>
             <p className="mt-3 text-sm leading-6 text-white/65">AI raqiblar bilan poygaga chiqing. Avtomobilni boshqaring, tezlikni oshiring va start chizig‘idan to‘liq aylana bajaring.</p>
-            <div className="mt-5 grid grid-cols-3 gap-2">{CAR_PRESETS.map((preset) => <button key={preset.id} onClick={() => setSelectedCarId(preset.id)} className={`rounded-xl border p-3 text-left transition ${selectedCarId === preset.id ? "border-[#caff00] bg-[#caff00]/10" : "border-white/10 bg-white/5 hover:border-white/30"}`}><span className="mb-2 block h-2 w-8 rounded-full" style={{ backgroundColor: preset.hex }} /><span className="block text-[11px] font-black">{preset.name}</span><span className="mt-1 block text-[9px] text-white/45">{preset.detail}</span></button>)}</div>
+            <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3">{CAR_PRESETS.map((preset) => <button key={preset.id} onClick={() => setSelectedCarId(preset.id)} className={`rounded-xl border p-3 text-left transition ${selectedCarId === preset.id ? "border-[#caff00] bg-[#caff00]/10" : "border-white/10 bg-white/5 hover:border-white/30"}`}><span className="mb-2 block h-2 w-8 rounded-full" style={{ backgroundColor: preset.hex }} /><span className="block text-[11px] font-black">{preset.name}</span><span className="mt-1 block text-[9px] text-white/45">{preset.detail}</span></button>)}</div>
             <div className="mt-4 grid grid-cols-2 gap-2 text-xs text-white/70">
               <div className="rounded-xl bg-white/5 p-3">W / ↑ — Gaz</div>
               <div className="rounded-xl bg-white/5 p-3">S / ↓ — Tormoz</div>
@@ -463,7 +514,7 @@ export default function QuickRacePage() {
               <div className="rounded-xl bg-white/5 p-3">ESC — Pauza</div>
             </div>
             <button onClick={() => { setStarted(true); setPaused(false); }} className="mt-6 w-full rounded-xl bg-[#caff00] px-5 py-4 text-sm font-black tracking-[0.18em] text-black transition hover:bg-white">START ENGINE　→</button>
-            <p className="mt-3 text-center text-[10px] text-white/35">Choose a car skin · original HJrace designs, not manufacturer replicas</p>
+            <p className="mt-3 text-center text-[10px] text-white/35">Real 3D car models · model files supplied for HJrace · credits and license details are recorded separately</p>
           </div>
         </div>
       )}
