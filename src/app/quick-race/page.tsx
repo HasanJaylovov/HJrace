@@ -402,7 +402,8 @@ export default function QuickRacePage() {
         });
         const importedCar = new THREE.Group();
         importedCar.add(model);
-        const driverSide: -1 | 1 = Math.abs(Math.sin(cockpitRotationY)) > 0.5 || Math.abs(cockpitRotationY) > 2.2 ? 1 : -1;
+        // Keep the steering wheel on the vehicle's local left; rotate the whole cabin with the GLB orientation.
+        const driverSide: -1 | 1 = -1;
         cockpitDriverSide = driverSide;
         const cockpit = makeCockpitInterior(driverSide);
         cockpit.rotation.y = cockpitRotationY;
@@ -516,8 +517,8 @@ export default function QuickRacePage() {
         });
 
         if (cameraModeRef.current === "cockpit") {
-          const cockpitPosition = cockpitGroup ? cockpitGroup.localToWorld(new THREE.Vector3(cockpitDriverSide * 0.46, 1.32, cockpitDriverSide > 0 ? -0.22 : 0.22)) : car.localToWorld(new THREE.Vector3(0, 1.25, 0));
-          const cockpitLook = cockpitGroup ? cockpitGroup.localToWorld(new THREE.Vector3(cockpitDriverSide * 0.46, 1.24, cockpitDriverSide > 0 ? -10 : 10)) : car.localToWorld(new THREE.Vector3(0, 1.2, 8));
+          const cockpitPosition = cockpitGroup ? cockpitGroup.localToWorld(new THREE.Vector3(-0.46, 1.32, 0.22)) : car.localToWorld(new THREE.Vector3(0, 1.25, 0));
+          const cockpitLook = cockpitGroup ? cockpitGroup.localToWorld(new THREE.Vector3(-0.46, 1.24, 10)) : car.localToWorld(new THREE.Vector3(0, 1.2, 8));
           camera.position.lerp(cockpitPosition, 1 - Math.pow(0.0001, dt));
           camera.lookAt(cockpitLook);
         } else {
@@ -536,8 +537,8 @@ export default function QuickRacePage() {
           lastHud = performance.now();
         }
       } else if (cameraModeRef.current === "cockpit") {
-        const cockpitPosition = cockpitGroup ? cockpitGroup.localToWorld(new THREE.Vector3(cockpitDriverSide * 0.46, 1.32, cockpitDriverSide > 0 ? -0.22 : 0.22)) : car.localToWorld(new THREE.Vector3(0, 1.25, 0));
-        const cockpitLook = cockpitGroup ? cockpitGroup.localToWorld(new THREE.Vector3(cockpitDriverSide * 0.46, 1.24, cockpitDriverSide > 0 ? -10 : 10)) : car.localToWorld(new THREE.Vector3(0, 1.2, 8));
+        const cockpitPosition = cockpitGroup ? cockpitGroup.localToWorld(new THREE.Vector3(-0.46, 1.32, 0.22)) : car.localToWorld(new THREE.Vector3(0, 1.25, 0));
+        const cockpitLook = cockpitGroup ? cockpitGroup.localToWorld(new THREE.Vector3(-0.46, 1.24, 10)) : car.localToWorld(new THREE.Vector3(0, 1.2, 8));
         camera.position.copy(cockpitPosition); camera.lookAt(cockpitLook);
       } else {
         const viewYaw = yaw + orbitAngle;
