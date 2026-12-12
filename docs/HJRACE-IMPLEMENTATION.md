@@ -31,6 +31,27 @@ A vehicle may ship only when all of the following are documented:
 
 Do not treat a CC model license as automatic permission to use a manufacturer's trademark or trade dress. Do not ship assets whose rights are unclear. CC BY-NC-SA assets are not suitable for commercial use. Donation support does not automatically make a use noncommercial.
 
+## Real vehicle asset shortlist (reviewed 2026-12-12)
+
+These are candidate sources, not yet shipped assets. The model pages expose a Sketchfab CC Attribution license and a download option. Before importing, preserve the downloaded license/credit record and independently clear manufacturer marks and distinctive vehicle design rights. Do not hotlink Sketchfab viewer pages as game assets.
+
+| HJrace target | Candidate source | Published mesh size | Current decision |
+|---|---|---:|---|
+| Chevrolet Gentra | [Gentra — uzb_rx7](https://sketchfab.com/3d-models/gentra-99f158337e2741ac9af2848675f9128a) | 366.9k triangles | Candidate; optimize to a game-ready LOD set |
+| Chevrolet Onix | [Chevrolet Onix — uzb_rx7](https://sketchfab.com/3d-models/chevrolet-onix-bfd798c2695847b28ab681d42abc7056) | 310.2k triangles | Candidate; optimize and inspect cabin/wheels |
+| Chevrolet Damas | [Chevrolet Damas — own.guest](https://sketchfab.com/3d-models/chevrolet-damas-70f8556e4b3840e7b975f0e000b54757) | 134.7k triangles | Candidate; check mesh topology and wheel pivots |
+| Chevrolet Cobalt LTZ | [Chevrolet Cobalt LTZ — uzb_rx7](https://sketchfab.com/3d-models/chevrolet-cobalt-ltz-6bbacfcb4c224acda978f5ee74554b58) | 1.1M triangles | Candidate; heavy decimation required |
+
+A separate [2006 Chevrolet Cobalt LT](https://sketchfab.com/3d-models/2006-chevrolet-cobalt-lt-dc989b786f3449e595cfa1f4d4b39b49) is listed at 27.6k triangles with CC Attribution, but it is not the Uzbekistan-market Cobalt body. Do not substitute it silently.
+
+### Import targets
+
+- Desktop LOD0: aim for 80k–150k triangles for a detailed road car; LOD1: 25k–50k; LOD2: 8k–15k.
+- Keep wheels as separate meshes and create the required wheel pivot nodes before rigging.
+- Bake or simplify materials/textures, remove hidden interior geometry only where appropriate, and preserve a clean attribution file beside each asset.
+- Validate GLB scale, forward axis, wheel rotation, suspension clearance, bounding box, and collision proxy before adding the car to the selectable catalogue.
+- Record author, source URL, exact license/version, download date, modifications, and trademark review in a per-asset credits file.
+
 ## Existing repository constraints
 
 - The repository is a LibreCorsa-derived simulator, not yet a complete HJrace-branded release.
@@ -49,4 +70,4 @@ Do not treat a CC model license as automatic permission to use a manufacturer's 
 
 ## Current status
 
-This document records the HJrace scope and asset rules. It does not claim that new cars, a donation gateway, or a production deployment have been implemented.
+The quick-race prototype, AI rivals, selectable original HJrace paint presets, and detailed procedural road-car body are deployed. The real-brand models listed above remain candidates and are not represented as integrated until the original GLB files, rights checks, optimization, rigging, and in-game validation are complete.
