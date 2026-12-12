@@ -16,12 +16,13 @@ type CarPreset = {
   detail: string;
   modelUrl: string;
   targetLength: number;
+  forwardRotation?: number;
 };
 const CAR_PRESETS: CarPreset[] = [
   { id: "byd-song-plus", name: "BYD SONG PLUS", color: 0x263d54, hex: "#263d54", detail: "Electric SUV · 4.75 m", modelUrl: "/models/uzbek-cars/byd_song_plus.glb", targetLength: 4.75 },
-  { id: "cobalt", name: "CHEVROLET COBALT", color: 0x7f8790, hex: "#7f8790", detail: "Sedan · 4.48 m", modelUrl: "/models/uzbek-cars/chevrolet_cobalt_ltz.glb", targetLength: 4.48 },
+  { id: "cobalt", name: "CHEVROLET COBALT", color: 0x7f8790, hex: "#7f8790", detail: "Sedan · 4.48 m", modelUrl: "/models/uzbek-cars/chevrolet_cobalt_ltz.glb", targetLength: 4.48, forwardRotation: Math.PI },
   { id: "damas", name: "CHEVROLET DAMAS", color: 0xe8e8e8, hex: "#e8e8e8", detail: "Van · 3.8 m", modelUrl: "/models/uzbek-cars/chevrolet_damas.glb", targetLength: 3.8 },
-  { id: "onix", name: "CHEVROLET ONIX", color: 0x9b2731, hex: "#9b2731", detail: "Hatchback · 4.16 m", modelUrl: "/models/uzbek-cars/chevrolet_onix.glb", targetLength: 4.16 },
+  { id: "onix", name: "CHEVROLET ONIX", color: 0x9b2731, hex: "#9b2731", detail: "Hatchback · 4.16 m", modelUrl: "/models/uzbek-cars/chevrolet_onix.glb", targetLength: 4.16, forwardRotation: Math.PI },
   { id: "tracker", name: "CHEVROLET TRACKER", color: 0x344c43, hex: "#344c43", detail: "SUV · 4.27 m", modelUrl: "/models/uzbek-cars/chevrolet_tracker_2.glb", targetLength: 4.27 },
 ];
 
@@ -234,6 +235,10 @@ export default function QuickRacePage() {
   const [quality, setQuality] = useState<Quality>("medium");
   const [started, setStarted] = useState(false);
   const [gear, setGear] = useState("N");
+  const [modelLoading, setModelLoading] = useState(true);
+  const [cameraMode, setCameraMode] = useState<"chase" | "cockpit">("chase");
+  const cameraModeRef = useRef<"chase" | "cockpit">("chase");
+  const setViewMode = (mode: "chase" | "cockpit") => { cameraModeRef.current = mode; setCameraMode(mode); };
   const [selectedCarId, setSelectedCarId] = useState<CarPresetId>("cobalt");
   const selectedCar = CAR_PRESETS.find((preset) => preset.id === selectedCarId) ?? CAR_PRESETS[0];
 
@@ -244,7 +249,12 @@ export default function QuickRacePage() {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x9ab4c4);
     scene.fog = new THREE.Fog(0x9ab4c4, 190, 420);
-    const camera = new THREE.PerspectiveCamera(62, mount.clientWidth / mount.clientHeight, 0.1, 700);
+    const camera = new THREE.PerspectiveCamera(54, mount.clientWidth / mount.clientHeight, 0.1, 700);
+    let orbitAngle = 0;
+    let orbitHeight = 3.8;
+    let dragPointer: number | null = null;
+    let dragX = 0;
+    let dragY = 0;
     const renderer = new THREE.WebGLRenderer({ antialias: quality !== "low", powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality === "high" ? 1.8 : quality === "medium" ? 1.35 : 1));
     renderer.setSize(mount.clientWidth, mount.clientHeight);
@@ -262,8 +272,9 @@ export default function QuickRacePage() {
     scene.add(sun);
     makeTrack(scene);
 
-    // Keep a lightweight fallback visible while the selected GLB is loading.
-    let car = makeCar(selectedCar.color);
+    // Do not show a substitute vehicle: wait for the selected licensed GLB model.
+    setModelLoading(true);
+    let car = new THREE.Group();
     car.position.set(100, 0, 0);
     scene.add(car);
     const loader = createGltfLoader();
@@ -275,8 +286,9 @@ export default function QuickRacePage() {
         model.updateMatrixWorld(true);
         let bounds = new THREE.Box3().setFromObject(model);
         const initialSize = bounds.getSize(new THREE.Vector3());
-        // Normalize models authored with their length along X to the game's +Z forward axis.
+        // Normalize the long axis, then correct models whose nose points backward.
         if (initialSize.x > initialSize.z * 1.05) model.rotation.y = Math.PI / 2;
+        model.rotation.y += selectedCar.forwardRotation ?? 0;
         model.updateMatrixWorld(true);
         bounds = new THREE.Box3().setFromObject(model);
         const size = bounds.getSize(new THREE.Vector3());
@@ -300,9 +312,10 @@ export default function QuickRacePage() {
         scene.remove(car);
         car = importedCar;
         scene.add(car);
+        setModelLoading(false);
       },
       undefined,
-      (error) => console.error(`Could not load ${selectedCar.name} model`, error),
+      (error) => { console.error(`Could not load ${selectedCar.name} model`, error); setModelLoading(false); },
     );
 
     // Procedural AI traffic: original generic cars, not branded/licensed models.
@@ -318,6 +331,26 @@ export default function QuickRacePage() {
       return rival;
     });
     const clock = new THREE.Clock();
+    camera.position.set(100, 3.8, -8.5);
+    camera.lookAt(100, 1.0, 0);
+
+    const onPointerDown = (event: globalThis.PointerEvent) => {
+      if (cameraModeRef.current !== "chase") return;
+      dragPointer = event.pointerId; dragX = event.clientX; dragY = event.clientY;
+      renderer.domElement.setPointerCapture(event.pointerId);
+    };
+    const onPointerMove = (event: globalThis.PointerEvent) => {
+      if (dragPointer !== event.pointerId || cameraModeRef.current !== "chase") return;
+      orbitAngle -= (event.clientX - dragX) * 0.008;
+      orbitHeight = clamp(orbitHeight + (event.clientY - dragY) * 0.035, 2.2, 8.5);
+      dragX = event.clientX; dragY = event.clientY;
+    };
+    const onPointerUp = (event: globalThis.PointerEvent) => { if (dragPointer === event.pointerId) dragPointer = null; };
+    renderer.domElement.style.touchAction = "none";
+    renderer.domElement.addEventListener("pointerdown", onPointerDown);
+    renderer.domElement.addEventListener("pointermove", onPointerMove);
+    renderer.domElement.addEventListener("pointerup", onPointerUp);
+    renderer.domElement.addEventListener("pointercancel", onPointerUp);
     let velocity = 0;
     let yaw = 0;
     let elapsed = 0;
@@ -351,7 +384,8 @@ export default function QuickRacePage() {
         if (!input.throttle && !input.brake) velocity *= Math.pow(0.986, dt * 60);
         velocity = clamp(velocity, -12, 72);
 
-        const steering = Number(input.right) - Number(input.left);
+        // Correct the reversed steering reported in the current build.
+        const steering = Number(input.left) - Number(input.right);
         const steeringAuthority = clamp(Math.abs(velocity) / 11, 0.15, 1);
         yaw += steering * steeringAuthority * Math.sign(velocity || 1) * 1.75 * dt;
         car.position.x += Math.sin(yaw) * velocity * dt;
@@ -379,13 +413,17 @@ export default function QuickRacePage() {
           rival.rotation.y = Math.atan2(-Math.sin(phase) * 100, Math.cos(phase) * 65);
         });
 
-        const target = new THREE.Vector3(
-          car.position.x - Math.sin(yaw) * 11,
-          5.2,
-          car.position.z - Math.cos(yaw) * 11,
-        );
-        camera.position.lerp(target, 1 - Math.pow(0.001, dt));
-        camera.lookAt(car.position.x, 1.0, car.position.z);
+        if (cameraModeRef.current === "cockpit") {
+          const cockpitPosition = car.localToWorld(new THREE.Vector3(-0.34, 1.38, 0.42));
+          const cockpitLook = car.localToWorld(new THREE.Vector3(-0.34, 1.30, 9));
+          camera.position.lerp(cockpitPosition, 1 - Math.pow(0.0001, dt));
+          camera.lookAt(cockpitLook);
+        } else {
+          const viewYaw = yaw + orbitAngle;
+          const target = new THREE.Vector3(car.position.x - Math.sin(viewYaw) * 7.2, orbitHeight, car.position.z - Math.cos(viewYaw) * 7.2);
+          camera.position.lerp(target, 1 - Math.pow(0.0001, dt));
+          camera.lookAt(car.position.x, 1.05, car.position.z);
+        }
 
         const kmh = Math.round(Math.abs(velocity) * 3.6);
         const nextGear = velocity < -0.5 ? "R" : kmh < 3 ? "N" : String(clamp(Math.floor(kmh / 42) + 1, 1, 6));
@@ -395,8 +433,14 @@ export default function QuickRacePage() {
           if (nextGear !== lastGear) { setGear(nextGear); lastGear = nextGear; }
           lastHud = performance.now();
         }
+      } else if (cameraModeRef.current === "cockpit") {
+        const cockpitPosition = car.localToWorld(new THREE.Vector3(-0.34, 1.38, 0.42));
+        const cockpitLook = car.localToWorld(new THREE.Vector3(-0.34, 1.30, 9));
+        camera.position.copy(cockpitPosition); camera.lookAt(cockpitLook);
       } else {
-        camera.lookAt(car.position.x, 1, car.position.z);
+        const viewYaw = yaw + orbitAngle;
+        camera.position.set(car.position.x - Math.sin(viewYaw) * 7.2, orbitHeight, car.position.z - Math.cos(viewYaw) * 7.2);
+        camera.lookAt(car.position.x, 1.05, car.position.z);
       }
       renderer.render(scene, camera);
     };
@@ -406,6 +450,10 @@ export default function QuickRacePage() {
       disposed = true;
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", onResize);
+      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+      renderer.domElement.removeEventListener("pointermove", onPointerMove);
+      renderer.domElement.removeEventListener("pointerup", onPointerUp);
+      renderer.domElement.removeEventListener("pointercancel", onPointerUp);
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
           obj.geometry.dispose();
@@ -428,6 +476,7 @@ export default function QuickRacePage() {
       if (key === "a" || key === "arrowleft") set("left", true);
       if (key === "d" || key === "arrowright") set("right", true);
       if (key === "escape") setPaused((v) => !v);
+      if (key === "c") setViewMode(cameraModeRef.current === "chase" ? "cockpit" : "chase");
       if (key === "r") window.location.reload();
     };
     const up = (event: KeyboardEvent) => {
@@ -450,6 +499,7 @@ export default function QuickRacePage() {
   return (
     <main className="relative h-dvh w-screen overflow-hidden bg-[#080b0d] text-white select-none">
       <div ref={mountRef} className="absolute inset-0" />
+      {modelLoading && <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-xl border border-[#caff00]/30 bg-black/75 px-5 py-3 text-xs font-bold tracking-widest text-[#caff00]">LOADING {selectedCar.name}…</div>}
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-4 bg-gradient-to-b from-black/75 to-transparent px-4 pb-12 pt-4 sm:px-8">
         <div>
           <div className="text-xs font-black tracking-[0.32em] text-[#caff00]">HJ RACE / QUICK SESSION</div>
@@ -484,13 +534,14 @@ export default function QuickRacePage() {
       <div className="absolute bottom-5 right-4 flex flex-col items-end gap-2 sm:bottom-8 sm:right-8">
         {bestLap !== null && <div className="rounded-lg bg-black/60 px-3 py-1.5 text-xs text-white/70">BEST {formatTime(bestLap)}</div>}
         <div className="flex gap-2">
+          <button onClick={() => setViewMode(cameraMode === "chase" ? "cockpit" : "chase")} className="rounded-lg border border-[#caff00]/40 bg-black/65 px-3 py-2 text-[10px] font-bold tracking-wider text-[#caff00]">{cameraMode === "chase" ? "COCKPIT [C]" : "CHASE [C]"}</button>
           <button onClick={() => setQuality((q) => q === "low" ? "medium" : q === "medium" ? "high" : "low")} className="rounded-lg border border-white/20 bg-black/65 px-3 py-2 text-[10px] font-bold tracking-wider">GFX: {quality.toUpperCase()}</button>
           <button onClick={() => setPaused((v) => !v)} className="rounded-lg border border-[#caff00]/60 bg-black/75 px-4 py-2 text-xs font-black tracking-wider text-[#caff00]">{paused ? "RESUME" : "PAUSE"}</button>
         </div>
       </div>
 
       <div className="absolute bottom-24 left-1/2 hidden -translate-x-1/2 rounded-lg border border-white/10 bg-black/45 px-4 py-2 text-[10px] tracking-wider text-white/70 md:block">
-        W / ↑ ACCELERATE　 S / ↓ BRAKE　 A D / ← → STEER　 ESC PAUSE　 R RESTART
+        W / ↑ GAS　 S / ↓ BRAKE　 A / ← LEFT　 D / → RIGHT　 DRAG: 360° VIEW　 C: COCKPIT　 ESC PAUSE
       </div>
 
       <div className="absolute bottom-28 right-4 flex gap-2 md:hidden">
