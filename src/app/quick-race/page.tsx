@@ -158,7 +158,7 @@ function makeCar(paintColor = 0xcaff00): THREE.Group {
   car.add(diffuser);
   return car;
 }
-function makeCockpitInterior(): THREE.Group {
+function makeCockpitInterior(driverSide: -1 | 1): THREE.Group {
   const interior = new THREE.Group();
   const softBlack = new THREE.MeshStandardMaterial({ color: 0x111820, roughness: 0.82 });
   const leather = new THREE.MeshStandardMaterial({ color: 0x171b20, roughness: 0.92 });
@@ -177,30 +177,30 @@ function makeCockpitInterior(): THREE.Group {
   centerScreen.position.set(0.16, 1.12, 1.02);
   interior.add(centerScreen);
   const instrumentPanel = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.08), softBlack);
-  instrumentPanel.position.set(-0.39, 1.19, 1.05);
+  instrumentPanel.position.set(driverSide * 0.39, 1.19, 1.05);
   interior.add(instrumentPanel);
   const gauge = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.105, 0.018), display);
-  gauge.position.set(-0.39, 1.2, 1.005);
+  gauge.position.set(driverSide * 0.39, 1.2, 1.005);
   interior.add(gauge);
 
   // Left-hand-drive steering wheel, hub, spokes and steering column.
   const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.026, 10, 32), rubber);
   // Left-hand-drive layout: steering wheel and instrument cluster are on the driver's left.
-  wheel.position.set(-0.46, 1.105, 0.91);
+  wheel.position.set(driverSide * 0.46, 1.105, 0.91);
   interior.add(wheel);
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.065, 16), trim);
   hub.rotation.x = Math.PI / 2;
-  hub.position.set(-0.46, 1.105, 0.91);
+  hub.position.set(driverSide * 0.46, 1.105, 0.91);
   interior.add(hub);
   for (const angle of [0, Math.PI * 0.66, Math.PI * 1.34]) {
     const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.17, 0.025), trim);
-    spoke.position.set(-0.46 + Math.sin(angle) * 0.085, 1.105 + Math.cos(angle) * 0.085, 0.91);
+    spoke.position.set(driverSide * (0.46 + Math.sin(angle) * 0.085), 1.105 + Math.cos(angle) * 0.085, 0.91);
     spoke.rotation.z = -angle;
     interior.add(spoke);
   }
   const column = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.34, 12), softBlack);
   column.rotation.x = Math.PI / 2;
-  column.position.set(-0.46, 1.08, 1.08);
+  column.position.set(driverSide * 0.46, 1.08, 1.08);
   interior.add(column);
 
   // Front seats, headrests and centre console complete the cabin silhouette.
@@ -212,8 +212,8 @@ function makeCockpitInterior(): THREE.Group {
     seatBack.position.set(x, 0.98, -0.77);
     seatBack.rotation.x = -0.08;
     interior.add(seatBack);
-    const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, 0.18), leather);
-    headrest.position.set(x, 1.46, -0.79);
+    const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.18), leather);
+    headrest.position.set(x, 1.34, -0.79);
     interior.add(headrest);
   }
   const console = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.2, 0.72), softBlack);
@@ -342,6 +342,8 @@ export default function QuickRacePage() {
     // Do not show a substitute vehicle: wait for the selected licensed GLB model.
     setModelLoading(true);
     let car = new THREE.Group();
+    let cockpitGroup: THREE.Group | null = null;
+    let cockpitDriverSide: -1 | 1 = -1;
     car.position.set(100, 0, 0);
     scene.add(car);
     const loader = createGltfLoader();
@@ -356,6 +358,7 @@ export default function QuickRacePage() {
         // Normalize the long axis, then correct models whose nose points backward.
         if (initialSize.x > initialSize.z * 1.05) model.rotation.y = Math.PI / 2;
         model.rotation.y += selectedCar.forwardRotation ?? 0;
+        const cockpitRotationY = model.rotation.y;
         model.updateMatrixWorld(true);
         bounds = new THREE.Box3().setFromObject(model);
         const size = bounds.getSize(new THREE.Vector3());
@@ -399,7 +402,14 @@ export default function QuickRacePage() {
         });
         const importedCar = new THREE.Group();
         importedCar.add(model);
-        importedCar.add(makeCockpitInterior());
+        const driverSide: -1 | 1 = Math.abs(Math.sin(cockpitRotationY)) > 0.5 || Math.abs(cockpitRotationY) > 2.2 ? 1 : -1;
+        cockpitDriverSide = driverSide;
+        const cockpit = makeCockpitInterior(driverSide);
+        cockpit.rotation.y = cockpitRotationY;
+        // Match cabin scale to the imported vehicle so seats/headrests cannot protrude through its roof.
+        cockpit.scale.setScalar(model.scale.x);
+        importedCar.add(cockpit);
+        cockpitGroup = cockpit;
         importedCar.position.set(100, 0, 0);
         scene.remove(car);
         car = importedCar;
@@ -506,8 +516,8 @@ export default function QuickRacePage() {
         });
 
         if (cameraModeRef.current === "cockpit") {
-          const cockpitPosition = car.localToWorld(new THREE.Vector3(-0.46, 1.32, 0.22));
-          const cockpitLook = car.localToWorld(new THREE.Vector3(-0.46, 1.24, 10));
+          const cockpitPosition = cockpitGroup ? cockpitGroup.localToWorld(new THREE.Vector3(cockpitDriverSide * 0.46, 1.32, cockpitDriverSide > 0 ? -0.22 : 0.22)) : car.localToWorld(new THREE.Vector3(0, 1.25, 0));
+          const cockpitLook = cockpitGroup ? cockpitGroup.localToWorld(new THREE.Vector3(cockpitDriverSide * 0.46, 1.24, cockpitDriverSide > 0 ? -10 : 10)) : car.localToWorld(new THREE.Vector3(0, 1.2, 8));
           camera.position.lerp(cockpitPosition, 1 - Math.pow(0.0001, dt));
           camera.lookAt(cockpitLook);
         } else {
@@ -526,8 +536,8 @@ export default function QuickRacePage() {
           lastHud = performance.now();
         }
       } else if (cameraModeRef.current === "cockpit") {
-        const cockpitPosition = car.localToWorld(new THREE.Vector3(-0.46, 1.32, 0.22));
-        const cockpitLook = car.localToWorld(new THREE.Vector3(-0.46, 1.24, 10));
+        const cockpitPosition = cockpitGroup ? cockpitGroup.localToWorld(new THREE.Vector3(cockpitDriverSide * 0.46, 1.32, cockpitDriverSide > 0 ? -0.22 : 0.22)) : car.localToWorld(new THREE.Vector3(0, 1.25, 0));
+        const cockpitLook = cockpitGroup ? cockpitGroup.localToWorld(new THREE.Vector3(cockpitDriverSide * 0.46, 1.24, cockpitDriverSide > 0 ? -10 : 10)) : car.localToWorld(new THREE.Vector3(0, 1.2, 8));
         camera.position.copy(cockpitPosition); camera.lookAt(cockpitLook);
       } else {
         const viewYaw = yaw + orbitAngle;
