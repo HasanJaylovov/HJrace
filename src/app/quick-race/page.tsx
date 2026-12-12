@@ -373,7 +373,8 @@ export default function QuickRacePage() {
           }
         });
         const importedCar = new THREE.Group();
-        importedCar.add(model);\n        importedCar.add(makeCockpitInterior());
+        importedCar.add(model);
+        importedCar.add(makeCockpitInterior());
         importedCar.position.set(100, 0, 0);
         scene.remove(car);
         car = importedCar;
@@ -486,7 +487,7 @@ export default function QuickRacePage() {
           camera.lookAt(cockpitLook);
         } else {
           const viewYaw = yaw + orbitAngle;
-          const target = new THREE.Vector3(car.position.x - Math.sin(viewYaw) * 5.4, orbitHeight, car.position.z - Math.cos(viewYaw) * 7.2);
+          const target = new THREE.Vector3(car.position.x - Math.sin(viewYaw) * 5.4, orbitHeight, car.position.z - Math.cos(viewYaw) * 5.4);
           camera.position.lerp(target, 1 - Math.pow(0.0001, dt));
           camera.lookAt(car.position.x, 1.05, car.position.z);
         }
@@ -505,7 +506,7 @@ export default function QuickRacePage() {
         camera.position.copy(cockpitPosition); camera.lookAt(cockpitLook);
       } else {
         const viewYaw = yaw + orbitAngle;
-        camera.position.set(car.position.x - Math.sin(viewYaw) * 5.4, orbitHeight, car.position.z - Math.cos(viewYaw) * 7.2);
+        camera.position.set(car.position.x - Math.sin(viewYaw) * 5.4, orbitHeight, car.position.z - Math.cos(viewYaw) * 5.4);
         camera.lookAt(car.position.x, 1.05, car.position.z);
       }
       renderer.render(scene, camera);
