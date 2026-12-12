@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { createGltfLoader } from "@/lib/render/gltf-loader";
 
 type DriveInput = { throttle: boolean; brake: boolean; left: boolean; right: boolean };
 type Quality = "low" | "medium" | "high";
@@ -266,7 +266,7 @@ export default function QuickRacePage() {
     let car = makeCar(selectedCar.color);
     car.position.set(100, 0, 0);
     scene.add(car);
-    const loader = new GLTFLoader();
+    const loader = createGltfLoader();
     loader.load(
       selectedCar.modelUrl,
       (gltf) => {
