@@ -41,8 +41,11 @@ These are candidate sources, not yet shipped assets. The model pages expose a Sk
 | Chevrolet Onix | [Chevrolet Onix — uzb_rx7](https://sketchfab.com/3d-models/chevrolet-onix-bfd798c2695847b28ab681d42abc7056) | 310.2k triangles | Candidate; optimize and inspect cabin/wheels |
 | Chevrolet Damas | [Chevrolet Damas — own.guest](https://sketchfab.com/3d-models/chevrolet-damas-70f8556e4b3840e7b975f0e000b54757) | 134.7k triangles | Candidate; check mesh topology and wheel pivots |
 | Chevrolet Cobalt LTZ | [Chevrolet Cobalt LTZ — uzb_rx7](https://sketchfab.com/3d-models/chevrolet-cobalt-ltz-6bbacfcb4c224acda978f5ee74554b58) | 1.1M triangles | Candidate; heavy decimation required |
+| Chevrolet Tracker | [Chevrolet Tracker 2 — UZBEK 3D](https://sketchfab.com/3d-models/chevrolet-tracker-2-11af5e8331e742238e4c5fb121960df6) | 1.5M triangles | Candidate; very heavy decimation required |
+| BYD Song Plus | [BYD Song Plus — MattDoesBlender](https://sketchfab.com/3d-models/byd-song-plus-6cf3e9a4c5b0421ba98777973395f2c2) | 564.4k triangles | Candidate; optimize and inspect |
+| BYD Chazor / Seal 5 DM-i | [BYD Seal 5 DM-i — Ddiaz Design](https://sketchfab.com/3d-models/2025-byd-seal-5-dm-i-chazor-king-destroyer-05-c3bdefa332384e95a9fd249d0abb25c3) | 470.9k triangles | Excluded: CC BY-NC-SA is incompatible with intended commercial release |
 
-A separate [2006 Chevrolet Cobalt LT](https://sketchfab.com/3d-models/2006-chevrolet-cobalt-lt-dc989b786f3449e595cfa1f4d4b39b49) is listed at 27.6k triangles with CC Attribution, but it is not the Uzbekistan-market Cobalt body. Do not substitute it silently.
+Nexia 3: no model with a clearly verifiable, commercially suitable license was identified in this pass; do not substitute a Nexia 2 or an unrelated sedan under that name.\n\nA separate [2006 Chevrolet Cobalt LT](https://sketchfab.com/3d-models/2006-chevrolet-cobalt-lt-dc989b786f3449e595cfa1f4d4b39b49) is listed at 27.6k triangles with CC Attribution, but it is not the Uzbekistan-market Cobalt body. Do not substitute it silently.
 
 ### Import targets
 
