@@ -158,73 +158,6 @@ function makeCar(paintColor = 0xcaff00): THREE.Group {
   car.add(diffuser);
   return car;
 }
-function makeCockpitInterior(driverSide: -1 | 1): THREE.Group {
-  const interior = new THREE.Group();
-  const softBlack = new THREE.MeshStandardMaterial({ color: 0x111820, roughness: 0.82 });
-  const leather = new THREE.MeshStandardMaterial({ color: 0x171b20, roughness: 0.92 });
-  const trim = new THREE.MeshStandardMaterial({ color: 0x46515b, metalness: 0.65, roughness: 0.38 });
-  const display = new THREE.MeshStandardMaterial({ color: 0x07131b, emissive: 0x123c50, emissiveIntensity: 0.65, roughness: 0.3 });
-  const rubber = new THREE.MeshStandardMaterial({ color: 0x080a0c, roughness: 0.95 });
-
-  // Dashboard and instrument binnacle sit below the windscreen, facing the driver.
-  const dashboard = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.22, 0.48), softBlack);
-  dashboard.position.set(0, 0.91, 1.28);
-  interior.add(dashboard);
-  const dashTop = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.045, 0.4), leather);
-  dashTop.position.set(0, 1.045, 1.22);
-  interior.add(dashTop);
-  const centerScreen = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.19, 0.035), display);
-  centerScreen.position.set(0.16, 1.12, 1.02);
-  interior.add(centerScreen);
-  const instrumentPanel = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.08), softBlack);
-  instrumentPanel.position.set(driverSide * 0.39, 1.19, 1.05);
-  interior.add(instrumentPanel);
-  const gauge = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.105, 0.018), display);
-  gauge.position.set(driverSide * 0.39, 1.2, 1.005);
-  interior.add(gauge);
-
-  // Left-hand-drive steering wheel, hub, spokes and steering column.
-  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.026, 10, 32), rubber);
-  // Left-hand-drive layout: steering wheel and instrument cluster are on the driver's left.
-  wheel.position.set(driverSide * 0.46, 1.105, 0.91);
-  interior.add(wheel);
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.065, 16), trim);
-  hub.rotation.x = Math.PI / 2;
-  hub.position.set(driverSide * 0.46, 1.105, 0.91);
-  interior.add(hub);
-  for (const angle of [0, Math.PI * 0.66, Math.PI * 1.34]) {
-    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.17, 0.025), trim);
-    spoke.position.set(driverSide * (0.46 + Math.sin(angle) * 0.085), 1.105 + Math.cos(angle) * 0.085, 0.91);
-    spoke.rotation.z = -angle;
-    interior.add(spoke);
-  }
-  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.34, 12), softBlack);
-  column.rotation.x = Math.PI / 2;
-  column.position.set(driverSide * 0.46, 1.08, 1.08);
-  interior.add(column);
-
-  // Front seats, headrests and centre console complete the cabin silhouette.
-  for (const x of [-0.43, 0.43]) {
-    const seatBase = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.2, 0.62), leather);
-    seatBase.position.set(x, 0.58, -0.48);
-    interior.add(seatBase);
-    const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.78, 0.2), leather);
-    seatBack.position.set(x, 0.98, -0.77);
-    seatBack.rotation.x = -0.08;
-    interior.add(seatBack);
-    const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.18), leather);
-    headrest.position.set(x, 1.34, -0.79);
-    interior.add(headrest);
-  }
-  const console = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.2, 0.72), softBlack);
-  console.position.set(0.12, 0.68, 0.08);
-  interior.add(console);
-  const gearLever = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.2, 10), trim);
-  gearLever.position.set(0.12, 0.84, 0.28);
-  interior.add(gearLever);
-  return interior;
-}
-
 function makeTrack(scene: THREE.Scene) {
   const grass = new THREE.Mesh(
     new THREE.PlaneGeometry(700, 520),
@@ -303,9 +236,6 @@ export default function QuickRacePage() {
   const [started, setStarted] = useState(false);
   const [gear, setGear] = useState("N");
   const [modelLoading, setModelLoading] = useState(true);
-  const [cameraMode, setCameraMode] = useState<"chase" | "cockpit">("chase");
-  const cameraModeRef = useRef<"chase" | "cockpit">("chase");
-  const setViewMode = (mode: "chase" | "cockpit") => { cameraModeRef.current = mode; setCameraMode(mode); };
   const [selectedCarId, setSelectedCarId] = useState<CarPresetId>("cobalt");
   const selectedCar = CAR_PRESETS.find((preset) => preset.id === selectedCarId) ?? CAR_PRESETS[0];
 
@@ -342,8 +272,6 @@ export default function QuickRacePage() {
     // Do not show a substitute vehicle: wait for the selected licensed GLB model.
     setModelLoading(true);
     let car = new THREE.Group();
-    let cockpitGroup: THREE.Group | null = null;
-    let cockpitDriverSide: -1 | 1 = -1;
     car.position.set(100, 0, 0);
     scene.add(car);
     const loader = createGltfLoader();
@@ -358,7 +286,6 @@ export default function QuickRacePage() {
         // Normalize the long axis, then correct models whose nose points backward.
         if (initialSize.x > initialSize.z * 1.05) model.rotation.y = Math.PI / 2;
         model.rotation.y += selectedCar.forwardRotation ?? 0;
-        const cockpitRotationY = model.rotation.y;
         model.updateMatrixWorld(true);
         bounds = new THREE.Box3().setFromObject(model);
         const size = bounds.getSize(new THREE.Vector3());
@@ -402,15 +329,6 @@ export default function QuickRacePage() {
         });
         const importedCar = new THREE.Group();
         importedCar.add(model);
-        // Keep the steering wheel on the vehicle's local left; rotate the whole cabin with the GLB orientation.
-        const driverSide: -1 | 1 = -1;
-        cockpitDriverSide = driverSide;
-        const cockpit = makeCockpitInterior(driverSide);
-        cockpit.rotation.y = cockpitRotationY;
-        // Match cabin scale to the imported vehicle so seats/headrests cannot protrude through its roof.
-        cockpit.scale.setScalar(model.scale.x);
-        importedCar.add(cockpit);
-        cockpitGroup = cockpit;
         importedCar.position.set(100, 0, 0);
         scene.remove(car);
         car = importedCar;
@@ -438,12 +356,11 @@ export default function QuickRacePage() {
     camera.lookAt(100, 1.0, 0);
 
     const onPointerDown = (event: globalThis.PointerEvent) => {
-      if (cameraModeRef.current !== "chase") return;
       dragPointer = event.pointerId; dragX = event.clientX; dragY = event.clientY;
       renderer.domElement.setPointerCapture(event.pointerId);
     };
     const onPointerMove = (event: globalThis.PointerEvent) => {
-      if (dragPointer !== event.pointerId || cameraModeRef.current !== "chase") return;
+      if (dragPointer !== event.pointerId) return;
       orbitAngle -= (event.clientX - dragX) * 0.008;
       orbitHeight = clamp(orbitHeight + (event.clientY - dragY) * 0.035, 1.8, 6.5);
       dragX = event.clientX; dragY = event.clientY;
@@ -516,17 +433,10 @@ export default function QuickRacePage() {
           rival.rotation.y = Math.atan2(-Math.sin(phase) * 100, Math.cos(phase) * 65);
         });
 
-        if (cameraModeRef.current === "cockpit") {
-          const cockpitPosition = cockpitGroup ? cockpitGroup.localToWorld(new THREE.Vector3(-0.46, 1.32, 0.22)) : car.localToWorld(new THREE.Vector3(0, 1.25, 0));
-          const cockpitLook = cockpitGroup ? cockpitGroup.localToWorld(new THREE.Vector3(-0.46, 1.24, 10)) : car.localToWorld(new THREE.Vector3(0, 1.2, 8));
-          camera.position.lerp(cockpitPosition, 1 - Math.pow(0.0001, dt));
-          camera.lookAt(cockpitLook);
-        } else {
-          const viewYaw = yaw + orbitAngle;
-          const target = new THREE.Vector3(car.position.x - Math.sin(viewYaw) * 5.4, orbitHeight, car.position.z - Math.cos(viewYaw) * 5.4);
-          camera.position.lerp(target, 1 - Math.pow(0.0001, dt));
-          camera.lookAt(car.position.x, 1.05, car.position.z);
-        }
+        const viewYaw = yaw + orbitAngle;
+        const target = new THREE.Vector3(car.position.x - Math.sin(viewYaw) * 5.4, orbitHeight, car.position.z - Math.cos(viewYaw) * 5.4);
+        camera.position.lerp(target, 1 - Math.pow(0.0001, dt));
+        camera.lookAt(car.position.x, 1.05, car.position.z);
 
         const kmh = Math.round(Math.abs(velocity) * 3.6);
         const nextGear = velocity < -0.5 ? "R" : kmh < 3 ? "N" : String(clamp(Math.floor(kmh / 42) + 1, 1, 6));
@@ -536,10 +446,6 @@ export default function QuickRacePage() {
           if (nextGear !== lastGear) { setGear(nextGear); lastGear = nextGear; }
           lastHud = performance.now();
         }
-      } else if (cameraModeRef.current === "cockpit") {
-        const cockpitPosition = cockpitGroup ? cockpitGroup.localToWorld(new THREE.Vector3(-0.46, 1.32, 0.22)) : car.localToWorld(new THREE.Vector3(0, 1.25, 0));
-        const cockpitLook = cockpitGroup ? cockpitGroup.localToWorld(new THREE.Vector3(-0.46, 1.24, 10)) : car.localToWorld(new THREE.Vector3(0, 1.2, 8));
-        camera.position.copy(cockpitPosition); camera.lookAt(cockpitLook);
       } else {
         const viewYaw = yaw + orbitAngle;
         camera.position.set(car.position.x - Math.sin(viewYaw) * 5.4, orbitHeight, car.position.z - Math.cos(viewYaw) * 5.4);
@@ -579,7 +485,6 @@ export default function QuickRacePage() {
       if (key === "a" || key === "arrowleft") set("left", true);
       if (key === "d" || key === "arrowright") set("right", true);
       if (key === "escape") setPaused((v) => !v);
-      if (key === "c") setViewMode(cameraModeRef.current === "chase" ? "cockpit" : "chase");
       if (key === "r") window.location.reload();
     };
     const up = (event: KeyboardEvent) => {
@@ -637,14 +542,13 @@ export default function QuickRacePage() {
       <div className="absolute bottom-5 right-4 flex flex-col items-end gap-2 sm:bottom-8 sm:right-8">
         {bestLap !== null && <div className="rounded-lg bg-black/60 px-3 py-1.5 text-xs text-white/70">BEST {formatTime(bestLap)}</div>}
         <div className="flex gap-2">
-          <button onClick={() => setViewMode(cameraMode === "chase" ? "cockpit" : "chase")} className="rounded-lg border border-[#caff00]/40 bg-black/65 px-3 py-2 text-[10px] font-bold tracking-wider text-[#caff00]">{cameraMode === "chase" ? "COCKPIT [C]" : "CHASE [C]"}</button>
           <button onClick={() => setQuality((q) => q === "low" ? "medium" : q === "medium" ? "high" : "low")} className="rounded-lg border border-white/20 bg-black/65 px-3 py-2 text-[10px] font-bold tracking-wider">GFX: {quality.toUpperCase()}</button>
           <button onClick={() => setPaused((v) => !v)} className="rounded-lg border border-[#caff00]/60 bg-black/75 px-4 py-2 text-xs font-black tracking-wider text-[#caff00]">{paused ? "RESUME" : "PAUSE"}</button>
         </div>
       </div>
 
       <div className="absolute bottom-24 left-1/2 hidden -translate-x-1/2 rounded-lg border border-white/10 bg-black/45 px-4 py-2 text-[10px] tracking-wider text-white/70 md:block">
-        W / ↑ GAS　 S / ↓ BRAKE　 A / ← LEFT　 D / → RIGHT　 DRAG: 360° VIEW　 C: FULL COCKPIT　 ESC PAUSE
+        W / ↑ GAS　 S / ↓ BRAKE　 A / ← LEFT　 D / → RIGHT　 DRAG: 360° VIEW　 ESC PAUSE
       </div>
 
       <div className="absolute bottom-28 right-4 flex gap-2 md:hidden">
