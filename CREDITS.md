@@ -494,3 +494,18 @@ If you made a model, texture, sound or other asset used here and it is uncredite
 wrong license, or simply not meant to be in LibreCorsa, open a
 [rights / takedown request](https://github.com/librecorsa/librecorsa/issues/new?template=takedown-request.yml).
 It will be fixed or removed from the live site, usually within 7 days.
+
+
+## Uzbekistan road-car models added to HJrace
+
+The following Sketchfab models are redistributed under **CC BY 4.0**. Each model is scaled and, where needed, rotated for use in the HJrace driving scene; the original model authors retain attribution.
+
+| In-game vehicle | Original model | Author | Source | Licence |
+| --- | --- | --- | --- | --- |
+| BYD Song Plus | BYD Song Plus | [MattDoesBlender](https://sketchfab.com/MattDoesBlender) | [Sketchfab model](https://sketchfab.com/3d-models/byd-song-plus-6cf3e9a4c5b0421ba98777973395f2c2) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Chevrolet Cobalt LTZ | Chevrolet Cobalt LTZ | [uzb_rx7](https://sketchfab.com/uzbek_supra) | [Sketchfab model](https://sketchfab.com/3d-models/chevrolet-cobalt-ltz-6bbacfcb4c224acda978f5ee74554b58) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Chevrolet Damas | Chevrolet Damas | [own.guest](https://sketchfab.com/own.guest) | [Sketchfab model](https://sketchfab.com/3d-models/chevrolet-damas-70f8556e4b3840e7b975f0e000b54757) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Chevrolet Onix | Chevrolet Onix | [uzb_rx7](https://sketchfab.com/uzbek_supra) | [Sketchfab model](https://sketchfab.com/3d-models/chevrolet-onix-bfd798c2695847b28ab681d42abc7056) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Chevrolet Tracker 2 | Chevrolet Tracker 2 | [Doniyor 3D](https://sketchfab.com/doniyorgroup) | [Sketchfab model](https://sketchfab.com/3d-models/chevrolet-tracker-2-11af5e8331e742238e4c5fb121960df6) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
+Attribution is provided here and in the in-game vehicle selection panel. The models are third-party 3D assets; HJrace does not claim ownership of the original geometry or manufacturer trademarks.
