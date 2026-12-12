@@ -514,7 +514,7 @@ export default function QuickRacePage() {
               <div className="rounded-xl bg-white/5 p-3">ESC — Pauza</div>
             </div>
             <button onClick={() => { setStarted(true); setPaused(false); }} className="mt-6 w-full rounded-xl bg-[#caff00] px-5 py-4 text-sm font-black tracking-[0.18em] text-black transition hover:bg-white">START ENGINE　→</button>
-            <p className="mt-3 text-center text-[10px] text-white/35">Real 3D car models · model files supplied for HJrace · credits and license details are recorded separately</p>
+            <p className="mt-3 text-center text-[10px] text-white/35">CC BY 4.0 model credits: see CREDITS.md · original authors retain attribution</p>
           </div>
         </div>
       )}
